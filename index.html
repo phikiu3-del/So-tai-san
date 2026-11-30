@@ -164,6 +164,10 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 @media (prefers-reduced-motion:no-preference){.sheet{animation:up .18s ease-out}@keyframes up{from{transform:translateY(18px);opacity:.6}}}
 body{margin:0;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
+.live{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;color:var(--up);text-transform:uppercase;letter-spacing:.05em;white-space:nowrap}
+.live::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--up);animation:pulse 1.6s infinite}
+@keyframes pulse{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.live::before{animation:none}}
 .mstats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .mst{background:var(--surface);border-radius:12px;padding:10px 12px;min-width:0}
 .mst .k{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -217,6 +221,7 @@ img{max-width:100%}
   <section>
     <div class="balance">
       <div class="total mask" id="total">—</div>
+      <span class="live" id="liveBadge" hidden>Trực tiếp</span>
       <button class="eye" id="eyeBtn" aria-label="Ẩn hoặc hiện số dư"><svg viewBox="0 0 24 24" id="eyeIc"></svg></button>
       <span class="sp"></span>
       <button class="iconbtn" id="plusBtn" aria-label="Giao dịch mới"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
@@ -268,7 +273,7 @@ img{max-width:100%}
 </div>
 
 <div class="wrap" id="market" hidden>
-  <header class="head"><h1 style="font-size:clamp(24px,6vw,30px);font-weight:800;margin:0">Thị trường</h1><span class="sp"></span>
+  <header class="head"><h1 style="font-size:clamp(24px,6vw,30px);font-weight:800;margin:0">Thị trường</h1><span class="live" id="mkLive" hidden>Trực tiếp</span><span class="sp"></span>
     <button class="iconbtn" id="mkRefresh" aria-label="Tải lại"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.5 6.2L3 16M3 21v-5h5"/></svg></button></header>
   <div class="mstats" id="mkStats"></div>
   <nav class="mainTabs" role="tablist"><button role="tab" data-mseg="crypto">Crypto</button><button role="tab" data-mseg="stock">Chứng khoán VN</button></nav>
@@ -598,8 +603,8 @@ function drawSeries(el,pts,o={}){
     <text x="${L}" y="${H-10}" font-size="19" fill="var(--muted)">${esc(fd(t0))}</text><text x="${W-Rg}" y="${H-10}" font-size="19" fill="var(--muted)" text-anchor="end">${esc(fd(t1))}</text></svg>`;
   return {first:ys[0],last:ys[ys.length-1]};
 }
-let assetPage=null;
-function closeAsset(){ if(assetPage){ assetPage.remove(); assetPage=null; document.body.style.overflow=""; } }
+let assetPage=null, apLive=null;
+function closeAsset(){ apLive=null; if(assetPage){ assetPage.remove(); assetPage=null; document.body.style.overflow=""; } }
 function assetSheet(k,info){
   const c=compute(S.pid); let r=c.rows.find(x=>key(x.type,x.symbol)===k);
   if(!r){ if(!info) return; const sp=S.prices.symbols?.[info.symbol]; r={type:info.type,symbol:info.symbol,name:info.name||"",qty:0,cost:0,value:0,pnl:0,ccy:info.ccy,locations:new Set(),p:{price:info.price||sp?.price||0,ccy:info.ccy,ch:info.ch||0,known:true}}; }
@@ -642,7 +647,14 @@ function assetSheet(k,info){
   assetPage.addEventListener("click",e=>{const b=e.target.closest("[data-tx]"); if(b&&S.txs[b.dataset.tx]){ const t=S.txs[b.dataset.tx]; closeAsset(); txForm(t);} });
   if(!hasHist) return;
   const marks=txs.filter(t=>t.date).map(t=>({t:Date.parse(t.date+"T12:00:00"),side:t.side}));
-  let token=0;
+  let token=0, lastPts=null, lastDraw=0, drawOpts=null;
+  function redraw(){ const el=q("ap_chart"); if(!el||!lastPts) return; const res=drawSeries(el,lastPts,drawOpts);
+    if(range!==1) setChg((res.last-res.first)/res.first*100, RANGES.find(x=>Number(x[0])===range)[1]); else setChg(r.p.ch||((res.last-res.first)/res.first*100),"24 giờ"); }
+  apLive={type:r.type,sym:r.symbol,tick(price,ch){ if(!assetPage) return; const pe=q("ap_price"); if(pe) pe.textContent=fmtP(price); r.p.price=price; r.p.ch=ch;
+    if(lastPts){ const last=lastPts[lastPts.length-1]; const step=lastPts.length>1?(last.t-lastPts[lastPts.length-2].t):6e4; const now=Date.now();
+      if(now-last.t>step) lastPts.push({t:now,v:price}); else lastPts[lastPts.length-1]={t:Math.max(last.t,Math.min(now,last.t+step)),v:price};
+      if(now-lastDraw>2000){ lastDraw=now; redraw(); } } }};
+  setTimeout(liveConnect,0);
   async function load(){
     assetPage&&assetPage.querySelectorAll("#ap_range button").forEach(b=>b.setAttribute("aria-pressed",Number(b.dataset.r)===range));
     const my=++token; const el=q("ap_chart"); if(!el) return;
@@ -651,8 +663,9 @@ function assetSheet(k,info){
     if(my!==token||!assetPage) return; el.style.opacity="";
     if(!pts||pts.length<2){ el.innerHTML=`<div class="hint">${navigator.onLine?"Không tải được biểu đồ cho mã này.":"Cần có mạng để xem biểu đồ."}</div>`; return; }
     const ptsLive=pts.slice(); if(r.p.known&&r.p.price>0&&Date.now()-ptsLive[ptsLive.length-1].t<3*864e5) ptsLive[ptsLive.length-1]={t:ptsLive[ptsLive.length-1].t,v:pts[pts.length-1].v};
-    const res=drawSeries(el,ptsLive,{fmt:v=>pccy==="VND"?(v>=1e6?(v/1e6).toLocaleString("vi-VN",{maximumFractionDigits:2})+" tr":nf0.format(v)):v.toLocaleString("en-US",{maximumFractionDigits:v<1?4:v<100?2:0}),ref:avgNative>0?avgNative:null,marks});
-    if(range!==1) setChg((res.last-res.first)/res.first*100, RANGES.find(x=>Number(x[0])===range)[1]); else setChg(r.p.ch||((res.last-res.first)/res.first*100),"24 giờ");
+    drawOpts={fmt:v=>pccy==="VND"?(v>=1e6?(v/1e6).toLocaleString("vi-VN",{maximumFractionDigits:2})+" tr":nf0.format(v)):v.toLocaleString("en-US",{maximumFractionDigits:v<1?4:v<100?2:0}),ref:avgNative>0?avgNative:null,marks};
+    if(r.p.known&&r.p.price>0&&range<=7) ptsLive.push({t:Math.max(Date.now(),ptsLive[ptsLive.length-1].t+1),v:r.p.price});
+    lastPts=ptsLive; redraw();
   }
   q("ap_range").onclick=e=>{ const b=e.target.closest("[data-r]"); if(!b) return; range=Number(b.dataset.r); ls.set("sts.arange",range); load(); };
   load();
@@ -858,7 +871,7 @@ async function loadCrypto(force){
       const j=await getJSON("https://data-api.binance.vision/api/v3/ticker/24hr?symbols="+encodeURIComponent(JSON.stringify(syms.map(s=>s+"USDT"))));
       if(Array.isArray(j)) M.crypto={at:Date.now(),rows:j.map((t,i)=>({sym:t.symbol.replace(/USDT$/,""),name:"",img:"",rank:i+1,mcap:0,price:Number(t.lastPrice),ch:Number(t.priceChangePercent),sp:[]}))}; }catch(e2){}
   }
-  M.loading.crypto=false; renderMarket();
+  M.loading.crypto=false; renderMarket(); liveConnect();
   try{ const g=await getJSON("https://api.coingecko.com/api/v3/global"); const fg=await getJSON("https://api.alternative.me/fng/?limit=1").catch(()=>null);
     M.global={mcap:g.data.total_market_cap.usd,mch:g.data.market_cap_change_percentage_24h_usd,btc:g.data.market_cap_percentage.btc,fng:fg&&fg.data&&fg.data[0]?{v:Number(fg.data[0].value),l:fg.data[0].value_classification}:null}; ls.set("sts.mk.global",M.global); renderMarket(); }catch(e){}
 }
@@ -898,7 +911,57 @@ function renderMarket(){
 }
 function showView(v){ S.viewTab=v; ls.set("sts.vtab",v); $("app").hidden=v!=="portfolio"; $("market").hidden=v!=="market";
   document.querySelectorAll("[data-nav]").forEach(b=>b.setAttribute("aria-current",b.dataset.nav===v));
-  if(v==="market"){ renderMarket(); M.seg==="crypto"?loadCrypto():loadStocks(); } else render(); window.scrollTo(0,0); }
+  if(v==="market"){ renderMarket(); M.seg==="crypto"?loadCrypto():loadStocks(); } else render(); window.scrollTo(0,0); liveConnect(); }
+
+/* ---------- real-time prices ---------- */
+const LIVE={ws:null,syms:"",dirty:false,lastPersist:0,timer:null,stockT:null,ok:false};
+function liveCryptoSyms(){
+  const s=new Set(Object.values(S.txs).filter(t=>t.assetType==="crypto").map(t=>String(t.symbol).toUpperCase()));
+  if(S.viewTab==="market"&&M.seg==="crypto"&&M.crypto) M.crypto.rows.slice(0,100).forEach(r=>s.add(r.sym));
+  if(apLive&&apLive.type==="crypto") s.add(apLive.sym);
+  ["USDT","USDC","FDUSD","DAI"].forEach(x=>s.delete(x));
+  return [...s].filter(x=>/^[A-Z0-9]{2,12}$/.test(x)).sort();
+}
+function liveConnect(){
+  if(document.visibilityState!=="visible"||!navigator.onLine) return liveClose();
+  const syms=liveCryptoSyms(), keyS=syms.join(",");
+  if(LIVE.ws&&LIVE.syms===keyS&&LIVE.ws.readyState<2) return;
+  liveClose(); LIVE.syms=keyS; if(!syms.length) return;
+  let ws; try{ ws=new WebSocket("wss://data-stream.binance.vision/stream?streams="+syms.map(s=>s.toLowerCase()+"usdt@miniTicker").join("/")); }catch(e){ return; }
+  LIVE.ws=ws;
+  ws.onopen=()=>{ LIVE.ok=true; liveBadge(); };
+  ws.onmessage=ev=>{ let m; try{ m=JSON.parse(ev.data).data; }catch(e){ return; } if(!m||!m.s) return;
+    const sym=m.s.replace(/USDT$/,""), c=Number(m.c), o=Number(m.o); if(!(c>0)) return; const ch=o?Math.round((c-o)/o*1e4)/100:0;
+    const p=S.prices.symbols[sym]; if(p||Object.values(S.txs).some(t=>t.assetType==="crypto"&&String(t.symbol).toUpperCase()===sym)) S.prices.symbols[sym]={...(p||{}),price:c,ccy:"USD",change24h:ch,updatedAt:new Date().toISOString(),src:"Binance"};
+    if(M.crypto){ const r=M.crypto.rows.find(x=>x.sym===sym); if(r){ r.price=c; r.ch=ch; } }
+    if(apLive&&apLive.type==="crypto"&&apLive.sym===sym) apLive.tick(c,ch);
+    LIVE.dirty=true; };
+  ws.onclose=()=>{ LIVE.ok=false; liveBadge(); if(LIVE.ws===ws){ LIVE.ws=null; setTimeout(liveConnect,3000); } };
+  ws.onerror=()=>{ try{ ws.close(); }catch(e){} };
+}
+function liveClose(){ const w=LIVE.ws; LIVE.ws=null; LIVE.syms=""; LIVE.ok=false; if(w) try{ w.close(); }catch(e){} liveBadge(); }
+function liveBadge(){ const b=$("liveBadge"); if(b) b.hidden=!LIVE.ok; const b2=$("mkLive"); if(b2) b2.hidden=!LIVE.ok; }
+function vnMarketOpen(){ const n=new Date(Date.now()+7*36e5); const d=n.getUTCDay(), m=n.getUTCHours()*60+n.getUTCMinutes(); return d>=1&&d<=5&&m>=9*60&&m<=15*60; }
+async function liveStocks(){
+  if(document.visibilityState!=="visible"||!navigator.onLine||!vnMarketOpen()) return;
+  const held=[...new Set(Object.values(S.txs).filter(t=>t.assetType==="stock").map(t=>String(t.symbol).toUpperCase()))];
+  if(apLive&&apLive.type==="stock"&&!held.includes(apLive.sym)) held.push(apLive.sym);
+  await Promise.all(held.map(async sym=>{ const r=await stockPrice(sym); if(!r) return;
+    if(S.prices.symbols[sym]||Object.values(S.txs).some(t=>String(t.symbol).toUpperCase()===sym)) S.prices.symbols[sym]={...r,updatedAt:new Date().toISOString()};
+    if(apLive&&apLive.type==="stock"&&apLive.sym===sym) apLive.tick(r.price,r.change24h); LIVE.dirty=true; }));
+  if(S.viewTab==="market"&&M.seg==="stock"&&Date.now()-(M.stock?.at||0)>30e3) loadStocks(true);
+}
+function liveStart(){
+  clearInterval(LIVE.timer); LIVE.timer=setInterval(()=>{
+    if(!LIVE.dirty) return; LIVE.dirty=false;
+    if(S.viewTab==="market") renderMarket(); else if(!overlay) render();
+    if(Date.now()-LIVE.lastPersist>30e3){ LIVE.lastPersist=Date.now(); persistLocal(); }
+  },1000);
+  clearInterval(LIVE.stockT); LIVE.stockT=setInterval(liveStocks,15e3);
+  liveConnect();
+  document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible"){ liveConnect(); liveStocks(); } else { liveClose(); persistLocal(); } });
+  addEventListener("online",liveConnect); addEventListener("offline",liveClose);
+}
 
 /* ---------- events ---------- */
 $("pfBtn").onclick=pfSheet;
@@ -909,7 +972,7 @@ $("plusBtn").onclick=()=>txForm(null); $("newTx").onclick=()=>txForm(null); $("n
 $("clearExamples").onclick=e=>clearExamples(e.currentTarget);
 $("setBtn").onclick=settingsSheet;
 document.querySelector(".bnav").onclick=e=>{const b=e.target.closest("[data-nav]"); if(b) showView(b.dataset.nav);};
-document.querySelector("#market .mainTabs").onclick=e=>{const b=e.target.closest("[data-mseg]"); if(!b) return; M.seg=b.dataset.mseg; ls.set("sts.mseg",M.seg); renderMarket(); M.seg==="crypto"?loadCrypto():loadStocks();};
+document.querySelector("#market .mainTabs").onclick=e=>{const b=e.target.closest("[data-mseg]"); if(!b) return; M.seg=b.dataset.mseg; ls.set("sts.mseg",M.seg); renderMarket(); M.seg==="crypto"?loadCrypto():loadStocks(); liveConnect();};
 $("mkSearch").oninput=e=>{M.q=e.target.value; renderMarket();};
 $("mkRefresh").onclick=()=>M.seg==="crypto"?loadCrypto(true):loadStocks(true);
 $("mkRows").onclick=e=>{const b=e.target.closest("[data-mi]"); if(!b) return; const r=M[M.seg].rows[+b.dataset.mi]; if(!r||r.index) return;
@@ -936,6 +999,7 @@ function purgeExamples(){
 }
 (function(){ const sv=ls.get("sts.local",null); if(validSnap(sv)) applySnap(sv); purgeExamples(); })();
 showView(S.viewTab);
+liveStart();
 (async()=>{
   try{ navigator.storage&&navigator.storage.persist&&navigator.storage.persist(); }catch(e){}
   try{ const live=await idb.get("live"); const at=ls.get("sts.savedAt",0); if(validSnap(live)&&live.at>at+1000){ applySnap(live); purgeExamples(); render(); if(Object.keys(S.txs).length) toast("Đã khôi phục dữ liệu đã lưu"); } }catch(e){}
