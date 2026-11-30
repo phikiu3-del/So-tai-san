@@ -164,6 +164,15 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 @media (prefers-reduced-motion:no-preference){.sheet{animation:up .18s ease-out}@keyframes up{from{transform:translateY(18px);opacity:.6}}}
 body{margin:0;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
+.apage{position:fixed;inset:0;z-index:40;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch}
+.apage .head .logo{width:40px;height:40px}
+.apage .stats{grid-template-columns:repeat(3,1fr)}
+.apbtns{display:grid;grid-template-columns:1fr 1fr;gap:10px;background:none;padding:0;position:sticky;bottom:calc(10px + env(safe-area-inset-bottom,0px))}
+.apbtns .btn{padding:14px;font-size:16px;background:var(--raised)}
+.apbtns .btn.primary{background:var(--accent)}
+.range button{font-size:13px}
+@media (max-width:420px){.apage .stats{grid-template-columns:1fr 1fr}}
+
 img{max-width:100%}
 @media (max-width:420px){.head{gap:8px}.iconbtn{width:36px;height:36px}.switch{gap:8px}.switch .ic{width:32px;height:32px}}
 .prow select.inp{padding:9px 4px}
@@ -440,7 +449,7 @@ function renderTx(){
 let overlay=null;
 function closeSheet(){ if(overlay){overlay.remove();overlay=null;} }
 function openSheet(html,onMount){ closeSheet(); overlay=document.createElement("div"); overlay.className="overlay"; overlay.innerHTML=`<div class="sheet" role="dialog" aria-modal="true">${html}</div>`; overlay.addEventListener("click",e=>{if(e.target===overlay)closeSheet();}); document.body.appendChild(overlay); onMount&&onMount(overlay.querySelector(".sheet")); }
-document.addEventListener("keydown",e=>{if(e.key==="Escape")closeSheet();});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"){ if(overlay) closeSheet(); else closeAsset(); }});
 function toast(m){const t=document.createElement("div");t.className="toast";t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2200);}
 function num(s){ s=String(s??"").trim().replace(/\s/g,""); if(!s) return NaN; if(/,\d{1,8}$/.test(s)&&!/\.\d+,/.test(s)&&!/,\d{3}$/.test(s)) s=s.replace(/\./g,"").replace(",","."); else if(/^\d{1,3}(\.\d{3})+$/.test(s)) s=s.replace(/\./g,""); else s=s.replace(/,/g,""); return Number(s); }
 function writeError(e){ const c=e&&e.code; if(c==="invalid_argument") return "Không có quyền sửa dữ liệu này"; if(c==="quota_exceeded") return "Bộ nhớ đã đầy"; return "Chưa lưu được, thử lại sau ít giây"; }
@@ -509,26 +518,108 @@ function txForm(t, preset){
   });
 }
 
+/* ---------- asset detail page (price chart) ---------- */
+const RANGES=[["1","24 giờ"],["7","7n"],["30","30ng"],["90","90ng"],["365","1 năm"],["0","Tất cả"]];
+const histCache=new Map();
+async function priceHistory(type,sym,days){
+  const ck=type+":"+sym+":"+days, hit=histCache.get(ck); if(hit&&Date.now()-hit.at<5*60e3) return hit.pts;
+  let pts=null;
+  if(type==="crypto"){
+    if(["USDT","USDC","FDUSD","DAI"].includes(sym)) pts=[{t:Date.now()-Math.max(days,1)*864e5,v:1},{t:Date.now(),v:1}];
+    else{ const [iv,lim]={1:["15m",96],7:["1h",168],30:["4h",180],90:["1d",90],365:["1d",365],0:["1w",1000]}[days];
+      for(const host of ["https://data-api.binance.vision","https://api.binance.com"]){
+        try{ const j=await getJSON(`${host}/api/v3/klines?symbol=${encodeURIComponent(sym)}USDT&interval=${iv}&limit=${lim}`); if(Array.isArray(j)&&j.length){ pts=j.map(k=>({t:k[6],v:Number(k[4])})); break; } }catch(e){}
+      }
+      if(!pts){ try{ const s=await getJSON(`https://api.coingecko.com/api/v3/search?query=${encodeURIComponent(sym)}`); const c=(s.coins||[]).find(x=>String(x.symbol).toUpperCase()===sym);
+        if(c){ const j=await getJSON(`https://api.coingecko.com/api/v3/coins/${encodeURIComponent(c.id)}/market_chart?vs_currency=usd&days=${days||"max"}`); if(j&&j.prices&&j.prices.length) pts=j.prices.map(p=>({t:p[0],v:p[1]})); } }catch(e){} }
+    }
+  } else if(type==="stock"){
+    const to=Math.floor(Date.now()/1000), span=days?days:365*15, res=days===1?"15":days===7?"60":"1D";
+    const from=to-(days===1?4:span)*86400;
+    try{ const j=await getJSON(`https://services.entrade.com.vn/chart-api/v2/ohlcs/stock?resolution=${res}&symbol=${encodeURIComponent(sym)}&from=${from}&to=${to}`);
+      if(j&&Array.isArray(j.t)&&j.t.length){ pts=j.t.map((t,i)=>({t:t*1000,v:Number(j.c[i])*1000})); if(days===1){ const lastDay=new Date(pts[pts.length-1].t).toDateString(); const d=pts.filter(p=>new Date(p.t).toDateString()===lastDay); if(d.length>1) pts=d; } } }catch(e){}
+  }
+  if(pts) histCache.set(ck,{at:Date.now(),pts});
+  return pts;
+}
+function drawSeries(el,pts,o={}){
+  const W=640,H=330,L=4,Rg=118,T=16,B=46;
+  const ys=pts.map(p=>p.v); let mn=Math.min(...ys,...(o.ref?[o.ref]:[])),mx=Math.max(...ys,...(o.ref?[o.ref]:[]));
+  if(mx===mn){mx+=Math.abs(mx)*0.02||1;mn-=Math.abs(mn)*0.02||1;} const pad=(mx-mn)*0.08; mn-=pad; mx+=pad;
+  const t0=pts[0].t,t1=pts[pts.length-1].t;
+  const X=t=>L+(t-t0)/(t1-t0||1)*(W-L-Rg), Y=v=>T+(1-(v-mn)/(mx-mn))*(H-T-B);
+  const up=ys[ys.length-1]>=ys[0], col=up?"var(--up)":"var(--down)";
+  const line=pts.map((p,i)=>(i?"L":"M")+X(p.t).toFixed(1)+" "+Y(p.v).toFixed(1)).join(" ");
+  const area=line+` L${X(t1).toFixed(1)} ${Y(mn).toFixed(1)} L${X(t0).toFixed(1)} ${Y(mn).toFixed(1)} Z`;
+  let grid=""; for(let i=0;i<=4;i++){ const v=mn+(mx-mn)*i/4, y=Y(v); grid+=`<line x1="${L}" x2="${W-Rg}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--line)" stroke-width="1"/><text x="${W-Rg+10}" y="${(y+6).toFixed(1)}" font-size="19" fill="var(--muted)">${esc(o.fmt(v))}</text>`; }
+  let ref=""; if(o.ref&&o.ref>mn&&o.ref<mx){ const y=Y(o.ref).toFixed(1); ref=`<line x1="${L}" x2="${W-Rg}" y1="${y}" y2="${y}" stroke="var(--accent)" stroke-width="1.6" stroke-dasharray="6 6"/><text x="${L+6}" y="${(Y(o.ref)-8).toFixed(1)}" font-size="17" fill="var(--accent)">Giá vốn</text>`; }
+  let marks=""; (o.marks||[]).forEach(m=>{ if(m.t<t0||m.t>t1) return; let best=pts[0]; for(const p of pts){ if(Math.abs(p.t-m.t)<Math.abs(best.t-m.t)) best=p; } const x=X(m.t), y=Y(best.v), c=m.side==="sell"?"var(--down)":"var(--up)";
+    marks+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="9" fill="${c}" stroke="var(--bg)" stroke-width="3"/><text x="${x.toFixed(1)}" y="${(y+5).toFixed(1)}" font-size="12" font-weight="800" fill="#fff" text-anchor="middle">${m.side==="sell"?"B":"M"}</text>`; });
+  const days=(t1-t0)/864e5, fd=t=>{const d=new Date(t); return days<=1.5? d.toLocaleTimeString("vi-VN",{hour:"2-digit",minute:"2-digit"}) : days>500? (d.getMonth()+1)+"/"+d.getFullYear() : d.getDate()+" thg "+(d.getMonth()+1);};
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Biểu đồ giá">
+    <defs><linearGradient id="gA2" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".28"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
+    ${grid}<path d="${area}" fill="url(#gA2)" stroke="none"/><path d="${line}" fill="none" stroke="${col}" stroke-width="2.4" stroke-linejoin="round"/>${ref}${marks}
+    <circle cx="${X(t1).toFixed(1)}" cy="${Y(ys[ys.length-1]).toFixed(1)}" r="4" fill="${col}"/>
+    <text x="${L}" y="${H-10}" font-size="19" fill="var(--muted)">${esc(fd(t0))}</text><text x="${W-Rg}" y="${H-10}" font-size="19" fill="var(--muted)" text-anchor="end">${esc(fd(t1))}</text></svg>`;
+  return {first:ys[0],last:ys[ys.length-1]};
+}
+let assetPage=null;
+function closeAsset(){ if(assetPage){ assetPage.remove(); assetPage=null; document.body.style.overflow=""; } }
 function assetSheet(k){
   const c=compute(S.pid); const r=c.rows.find(x=>key(x.type,x.symbol)===k); if(!r) return;
-  const txs=Object.values(S.txs).filter(t=>(S.pid===ALL||t.pid===S.pid)&&key(t.assetType,t.symbol)===k).sort((a,b)=>(b.date||"").localeCompare(a.date||""));
-  const avg=r.qty?r.cost/r.qty:0;
-  openSheet(`<h3><span class="logo" style="display:inline-grid;width:30px;height:30px;vertical-align:middle;margin-right:8px;background:${TYPES[r.type].color}">${esc(initials(r.symbol))}</span>${esc(r.symbol)} <span class="mut" style="font-size:14px;font-weight:500">${esc(r.name||TYPES[r.type].label)}</span></h3>
+  const txs=Object.values(S.txs).filter(t=>(S.pid===ALL||t.pid===S.pid)&&key(t.assetType,t.symbol)===k).sort((a,b)=>(b.date||"").localeCompare(a.date||"")||(b.createdAt||"").localeCompare(a.createdAt||""));
+  const avg=r.qty?r.cost/r.qty:0; const hasHist=r.type==="crypto"||r.type==="stock";
+  const pccy=String(r.p.ccy||"VND").toUpperCase(), avgNative=avg/fx(pccy);
+  let range=ls.get("sts.arange",7);
+  closeAsset(); closeSheet();
+  assetPage=document.createElement("div"); assetPage.className="apage";
+  const fmtP=v=>unitPrice({price:v,ccy:pccy});
+  assetPage.innerHTML=`<div class="wrap">
+    <header class="head"><button class="iconbtn" id="ap_back" aria-label="Quay lại"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+      <span class="logo" style="background:${TYPES[r.type].color}">${esc(initials(r.symbol))}</span>
+      <div style="min-width:0"><div style="font-weight:800;font-size:20px">${esc(r.symbol)}</div><div class="mut" style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.name||TYPES[r.type].label)}</div></div></header>
+    <section><div class="total" id="ap_price">${r.type==="cash"?esc(money(r.value)):esc(fmtP(r.p.price))}</div>
+      <div class="pl" id="ap_chg"></div></section>
+    ${hasHist?`<div class="range" id="ap_range" style="grid-template-columns:repeat(6,1fr)">${RANGES.map(([d,l])=>`<button data-r="${d}">${l}</button>`).join("")}</div><div class="chart" id="ap_chart"><div class="hint">Đang tải biểu đồ…</div></div>`
+      :`<div class="chart"><div class="hint">${r.type==="gold"?"Chưa có nguồn giá vàng lịch sử. Giá vàng hiện tại anh nhập ở nút ⟳.":"Loại tài sản này không có biểu đồ giá."}</div></div>`}
+    <div class="sect">Vị thế của anh</div>
     <div class="stats">
-      <div class="stat"><div class="k">Giá trị</div><div class="v mask">${esc(money(r.value,{compact:true}))}</div></div>
-      <div class="stat"><div class="k">Giá vốn TB</div><div class="v">${r.type==="cash"?"—":esc(money(avg,{compact:avg>1e6}))}</div></div>
+      <div class="stat"><div class="k">Giá trị nắm giữ</div><div class="v mask">${esc(money(r.value,{compact:true}))}</div></div>
+      <div class="stat"><div class="k">Số lượng</div><div class="v mask">${esc(qtyFmt(r.qty))}</div></div>
+      <div class="stat"><div class="k">Giá vốn TB</div><div class="v">${r.type==="cash"?"—":esc(fmtP(avgNative))}</div></div>
       <div class="stat"><div class="k">Lãi / lỗ</div><div class="v ${r.pnl>0?"up":r.pnl<0?"down":""} mask">${r.type==="cash"&&r.symbol==="VND"?"—":esc(money(r.pnl,{sign:true,compact:true}))}</div></div>
+      <div class="stat"><div class="k">Tỷ suất</div><div class="v ${r.pnl>0?"up":r.pnl<0?"down":""}">${r.cost>0&&!(r.type==="cash"&&r.symbol==="VND")?(r.pnl>=0?"+":"-")+esc(pct(r.pnl/r.cost*100)):"—"}</div></div>
+      <div class="stat"><div class="k">Tỷ trọng</div><div class="v">${c.value>0?esc((r.value/c.value*100).toLocaleString("vi-VN",{maximumFractionDigits:1}))+"%":"—"}</div></div>
     </div>
-    <div class="sect" style="margin-top:16px">Giao dịch</div>
+    <div class="sect">Giao dịch</div>
     <div>${txs.map(t=>`<button class="tx" data-tx="${esc(t.id)}"><div><span class="side ${t.side==="sell"?"sell":"buy"}">${r.type==="cash"?(t.side==="sell"?"Rút":"Nạp"):(t.side==="sell"?"Bán":"Mua")}</span>${esc(qtyFmt(Number(t.qty)||0))}${r.type==="cash"?"":" × "+esc(unitPrice({price:Number(t.price)||0,ccy:t.ccy}))}</div><div class="r mut" style="font-size:13px">${esc(String(t.date).split("-").reverse().join("/"))}</div></button>`).join("")}</div>
-    <div class="actions"><button class="btn" id="a_close">Đóng</button><button class="btn" id="a_sell">${r.type==="cash"?"Rút":"Bán"}</button><button class="btn primary" id="a_buy">${r.type==="cash"?"Nạp thêm":"Mua thêm"}</button></div>`,
-  sh=>{
-    sh.querySelector("#a_close").onclick=closeSheet;
-    const pre={assetType:r.type,symbol:r.symbol,name:r.name,ccy:r.type==="cash"?r.symbol:(r.p.ccy||r.ccy),price:r.type==="cash"?1:r.p.price};
-    sh.querySelector("#a_buy").onclick=()=>txForm(null,{...pre,side:"buy"});
-    sh.querySelector("#a_sell").onclick=()=>txForm(null,{...pre,side:"sell"});
-    sh.addEventListener("click",e=>{const b=e.target.closest("[data-tx]"); if(b&&S.txs[b.dataset.tx]) txForm(S.txs[b.dataset.tx]);});
-  });
+    <div class="sides apbtns"><button class="btn" id="ap_sell">${r.type==="cash"?"Rút":"Bán"}</button><button class="btn primary" id="ap_buy">${r.type==="cash"?"Nạp thêm":"Mua thêm"}</button></div>
+  </div>`;
+  document.body.appendChild(assetPage); document.body.style.overflow="hidden"; assetPage.classList.toggle("masked",S.masked);
+  const q=id=>assetPage.querySelector("#"+id);
+  const setChg=(v,lbl)=>{ q("ap_chg").innerHTML=v==null?"":`<div><span class="k">${esc(lbl)}: </span><span class="${v>0?"up":v<0?"down":"mut"}"><span class="tri">${v>0?"▲":v<0?"▼":""}</span>${esc(pct(v))}</span></div>`; };
+  if(r.type!=="cash") setChg(r.p.ch||0,"24 giờ");
+  q("ap_back").onclick=closeAsset;
+  const pre={assetType:r.type,symbol:r.symbol,name:r.name,ccy:r.type==="cash"?r.symbol:(r.p.ccy||r.ccy),price:r.type==="cash"?1:r.p.price};
+  q("ap_buy").onclick=()=>{ closeAsset(); txForm(null,{...pre,side:"buy"}); };
+  q("ap_sell").onclick=()=>{ closeAsset(); txForm(null,{...pre,side:"sell"}); };
+  assetPage.addEventListener("click",e=>{const b=e.target.closest("[data-tx]"); if(b&&S.txs[b.dataset.tx]){ const t=S.txs[b.dataset.tx]; closeAsset(); txForm(t);} });
+  if(!hasHist) return;
+  const marks=txs.filter(t=>t.date).map(t=>({t:Date.parse(t.date+"T12:00:00"),side:t.side}));
+  let token=0;
+  async function load(){
+    assetPage&&assetPage.querySelectorAll("#ap_range button").forEach(b=>b.setAttribute("aria-pressed",Number(b.dataset.r)===range));
+    const my=++token; const el=q("ap_chart"); if(!el) return;
+    if(!el.querySelector("svg")) el.innerHTML='<div class="hint">Đang tải biểu đồ…</div>'; else el.style.opacity=".5";
+    const pts=await priceHistory(r.type,r.symbol,range);
+    if(my!==token||!assetPage) return; el.style.opacity="";
+    if(!pts||pts.length<2){ el.innerHTML=`<div class="hint">${navigator.onLine?"Không tải được biểu đồ cho mã này.":"Cần có mạng để xem biểu đồ."}</div>`; return; }
+    const ptsLive=pts.slice(); if(r.p.known&&r.p.price>0&&Date.now()-ptsLive[ptsLive.length-1].t<3*864e5) ptsLive[ptsLive.length-1]={t:ptsLive[ptsLive.length-1].t,v:pts[pts.length-1].v};
+    const res=drawSeries(el,ptsLive,{fmt:v=>pccy==="VND"?(v>=1e6?(v/1e6).toLocaleString("vi-VN",{maximumFractionDigits:2})+" tr":nf0.format(v)):v.toLocaleString("en-US",{maximumFractionDigits:v<1?4:v<100?2:0}),ref:avgNative>0?avgNative:null,marks});
+    if(range!==1) setChg((res.last-res.first)/res.first*100, RANGES.find(x=>Number(x[0])===range)[1]); else setChg(r.p.ch||((res.last-res.first)/res.first*100),"24 giờ");
+  }
+  q("ap_range").onclick=e=>{ const b=e.target.closest("[data-r]"); if(!b) return; range=Number(b.dataset.r); ls.set("sts.arange",range); load(); };
+  load();
 }
 
 function pricesSheet(){
