@@ -609,7 +609,7 @@ async function priceHistory(type,sym,days){
         if(c){ const j=await getJSON(`https://api.coingecko.com/api/v3/coins/${encodeURIComponent(c.id)}/market_chart?vs_currency=usd&days=${days||"max"}`); if(j&&j.prices&&j.prices.length) pts=j.prices.map(p=>({t:p[0],v:p[1]})); } }catch(e){} }
     }
   } else if(type==="stock"){
-    const b=await vnBars(sym,days); if(b) pts=b.pts;
+    const b=await vnBarsR(sym,days); if(b) pts=b.pts;
   } else if(type==="us"){
     const y=await yahooChart(sym,days); if(y&&y.pts.length>1) pts=y.pts;
   }
@@ -848,6 +848,29 @@ async function getJSONany(url,ms=10000){
   for(let k=0;k<PROXIES.length;k++){ const i=(start+k)%PROXIES.length; try{ const j=await getJSON(PROXIES[i](url),ms+4000); if(j&&typeof j==="object"){ if(i!==start) ls.set("sts.proxy",i); return j; } }catch(e){} }
   throw new Error("all sources failed");
 }
+const RELAY="https://raw.githubusercontent.com/phikiu3-del/So-tai-san/data/market.json";
+let relayData=null, relayAt=0, relayP=null;
+function relay(){
+  if(relayData&&Date.now()-relayAt<120e3) return Promise.resolve(relayData);
+  if(relayP) return relayP;
+  relayP=getJSON(RELAY+"?t="+Math.floor(Date.now()/60e3),12000).then(j=>{ if(j&&j.at){ relayData=j; relayAt=Date.now(); } return relayData; }).catch(()=>relayData).finally(()=>{relayP=null;});
+  return relayP;
+}
+function relayPts(e,days){
+  const toPts=o=>o?o.t.map((t,i)=>({t:t*1000,v:o.c[i]})):[];
+  const d=toPts(e.d);
+  if(days===1){ const i=toPts(e.i); return i.length>1?i:d.slice(-2); }
+  if(days==="spark") return d.slice(-25);
+  if(!days) return d;
+  const from=Date.now()-days*864e5; const r=d.filter(p=>p.t>=from); return r.length>1?r:d.slice(-Math.max(2,days));
+}
+async function relayGet(mk,sym,days){
+  const j=await relay(); const e=j&&j[mk]&&j[mk][sym]; if(!e||Date.now()-j.at>3*864e5) return null;
+  const pts=relayPts(e,days); if(pts.length<2) return null;
+  // keep the latest price at the end of daily series
+  if(days!==1&&e.p&&pts.length) pts[pts.length-1]={t:pts[pts.length-1].t,v:e.p};
+  return {pts,price:e.p,ch:e.ch,src:e.src};
+}
 const isVnIndex=s=>/^(VNINDEX|VN30|HNXINDEX|HNX30|UPCOMINDEX)$/.test(s);
 function lastDayOnly(pts){ const lastDay=new Date(pts[pts.length-1].t+7*36e5).toISOString().slice(0,10); const d=pts.filter(p=>new Date(p.t+7*36e5).toISOString().slice(0,10)===lastDay); return d.length>1?d:pts; }
 // days: 1 | 7 | 30 | 90 | 365 | 0 (all) | "spark" (≈25 daily candles)
@@ -866,7 +889,9 @@ async function vnBars(sym,days){
   for(const [src,get,parse] of tries){ try{ const j=await get(); const pts=j&&clean(parse(j)); if(pts) return {pts,src}; }catch(e){} }
   return null;
 }
+async function vnBarsR(sym,days){ const r=await relayGet("vn",sym,days); return r||vnBars(sym,days); }
 async function yahooChart(ysym,days){
+  if(!/\.VN$/.test(ysym)){ const r=await relayGet("us",ysym,days); if(r) return {pts:r.pts,price:r.price,prev:r.ch>-100?r.price/(1+r.ch/100):0,ccy:"USD"}; }
   const [range,interval]={1:["1d","5m"],7:["5d","30m"],30:["1mo","1d"],90:["3mo","1d"],365:["1y","1d"],0:["max","1wk"],spark:["1mo","1d"]}[days]||["1mo","1d"];
   for(const host of ["query1","query2"]){
     try{ const j=await getJSONany(`https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ysym)}?range=${range}&interval=${interval}`);
@@ -893,6 +918,7 @@ async function cryptoPrice(sym){
   return null;
 }
 async function stockPrice(sym){
+  const r=await relayGet("vn",sym,"spark"); if(r&&r.price>0) return {price:Math.round(r.price),ccy:"VND",change24h:r.ch,src:r.src};
   const b=await vnBars(sym,"spark"); if(!b) return null; const c=b.pts, last=c[c.length-1].v, prev=c[c.length-2].v;
   return {price:Math.round(last),ccy:"VND",change24h:prev?Math.round((last-prev)/prev*1e4)/100:0,src:b.src};
 }
@@ -948,11 +974,11 @@ async function loadCrypto(force){
 async function loadStocks(force){
   if(M.loading.stock||(!force&&M.stock&&Date.now()-M.stock.at<3*60e3)) return; M.loading.stock=true; renderMarket();
   const held=[...new Set(Object.values(S.txs).filter(t=>t.assetType==="stock").map(t=>String(t.symbol).toUpperCase()))];
-  const list=["VNINDEX",...new Set([...held,...VN30])]; const srcs=new Set();
+  await relay(); const list=["VNINDEX","VN30",...new Set([...held,...VN30,...Object.keys((relayData&&relayData.vn)||{}).filter(s=>!isVnIndex(s))])]; const srcs=new Set();
   const rows=[]; let next=0;
   async function worker(){ while(next<list.length){ const i=next++, sym=list[i];
-    const b=await vnBars(sym,"spark"); if(!b) continue; srcs.add(b.src); const c=b.pts, last=c[c.length-1].v, prev=c[c.length-2].v;
-    rows[i]={sym,name:sym==="VNINDEX"?"Chỉ số VN-Index":held.includes(sym)?"Đang nắm giữ":"VN30",img:"",rank:i,mcap:0,price:last,ch:prev?(last-prev)/prev*100:0,sp:c.slice(-12).map(p=>p.v),index:isVnIndex(sym)};
+    const b=await vnBarsR(sym,"spark"); if(!b) continue; srcs.add(b.src); const c=b.pts, last=b.price||c[c.length-1].v, prev=c[c.length-2].v;
+    rows[i]={sym,name:sym==="VNINDEX"?"Chỉ số VN-Index":sym==="VN30"?"Chỉ số VN30":held.includes(sym)?"Đang nắm giữ":VN30.includes(sym)?"VN30":"HOSE / HNX",img:"",rank:i,mcap:0,price:last,ch:b.ch!=null?b.ch:prev?(last-prev)/prev*100:0,sp:c.slice(-12).map(p=>p.v),index:isVnIndex(sym)};
     if(i%6===5){ const ok=rows.filter(Boolean); if(ok.length){ M.stock={at:Date.now(),rows:ok,src:[...srcs].join(", ")}; renderMarket(); } } } }
   await Promise.all([1,2,3,4,5,6].map(worker));
   const ok=rows.filter(Boolean); if(ok.length){ M.stock={at:Date.now(),rows:ok,src:[...srcs].join(", ")}; ls.set("sts.mk.stock",M.stock); }
@@ -966,7 +992,7 @@ async function loadUS(force){
   const rows=[]; let next=0;
   async function worker(){ while(next<list.length){ const i=next++, sym=list[i];
     const y=await yahooChart(sym,"spark"); if(!y||y.pts.length<2) continue; const c=y.pts, last=y.price||c[c.length-1].v, prev=c[c.length-2].v;
-    rows[i]={sym,name:names[sym]||(held.includes(sym)?"Đang nắm giữ":""),img:"",rank:i,mcap:0,price:last,ch:prev?(last-prev)/prev*100:0,sp:c.slice(-12).map(p=>p.v),index:sym.startsWith("^")};
+    rows[i]={sym,name:names[sym]||(held.includes(sym)?"Đang nắm giữ":""),img:"",rank:i,mcap:0,price:last,ch:y.prev?(last-y.prev)/y.prev*100:prev?(last-prev)/prev*100:0,sp:c.slice(-12).map(p=>p.v),index:sym.startsWith("^")};
     if(i%6===5){ const ok=rows.filter(Boolean); if(ok.length){ M.us={at:Date.now(),rows:ok,src:"Yahoo Finance"}; renderMarket(); } } } }
   await Promise.all([1,2,3,4,5].map(worker));
   const ok=rows.filter(Boolean); if(ok.length){ M.us={at:Date.now(),rows:ok,src:"Yahoo Finance"}; ls.set("sts.mk.us",M.us); }
