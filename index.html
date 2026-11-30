@@ -202,6 +202,40 @@ img{max-width:100%}
 .prow select.inp{padding:9px 4px}
 .wrap{padding-top:calc(14px + env(safe-area-inset-top,0px))}
 .prow .src{font-size:10px;color:var(--muted)}
+/* compact type scale */
+body{font-size:14px}
+.switch h1{font-size:20px}
+#market .head h1{font-size:22px!important}
+.total{font-size:clamp(24px,6.4vw,32px)}
+.pl{font-size:13px}
+.mainTabs{gap:22px}
+.mainTabs button{font-size:15px;padding:4px 0 8px}
+.chips button{font-size:13px;padding:6px 12px}
+.range button{font-size:12px;padding:6px 0}
+.listhead{font-size:12px}
+.row{padding:9px 0}
+.asset .nm{font-size:14px}
+.asset .sub{font-size:11px}
+.r .big{font-size:14px}
+.r .small{font-size:12px}
+.logo{width:30px;height:30px;font-size:10px}
+.mrow{padding:8px 0}
+.mrow .big{font-size:13px}
+.mhead{font-size:12px}
+.mst .v{font-size:14px}
+.mst .k,.mst .s{font-size:11px}
+.newtx{font-size:15px;padding:12px}
+.stat .v{font-size:14px}
+.stat .k{font-size:11px}
+.sheet h3{font-size:17px}
+.txday{font-size:12px}
+.tx{padding:8px 0}
+.apage .head .logo{width:34px;height:34px}
+.apbtns .btn{padding:12px;font-size:15px}
+.bnav button{font-size:11px}
+.bnav button svg{width:22px;height:22px}
+.foot{font-size:11px}
+@media (max-width:420px){.r .big{font-size:13px}.r .small{font-size:11px}.asset .nm{font-size:14px}.logo{width:28px;height:28px;font-size:9px}.mst .v{font-size:13px}}
 </style>
 </head>
 <body>
@@ -905,10 +939,17 @@ function renderMarket(){
     const ch=Number(r.ch)||0;
     return `<button class="mrow" data-mi="${data.rows.indexOf(r)}"><span class="rk mut">${usd?esc(r.rank||i+1):(r.index?"":esc(i))}</span>
       <span class="asset">${logo}<span style="min-width:0"><span class="nm">${esc(r.sym)}${heldSet.has(r.sym)?' <span class="tag">giữ</span>':""}</span><span class="sub">${usd?(r.mcap?esc(bigUSD(r.mcap)):esc(r.name)):esc(r.name)}</span></span></span>
-      <span class="r big">${esc(price)}</span>
-      <span class="r">${spark(r.sp)}<span class="small ${ch>0?"up":ch<0?"down":"mut"}">${ch>0?"▲":ch<0?"▼":""} ${esc(pct(ch))}</span></span></button>`; }).join("")||'<div class="empty">Không tìm thấy mã nào.</div>';
+      <span class="r big mp">${esc(price)}</span>
+      <span class="r">${spark(r.sp)}<span class="small mc ${ch>0?"up":ch<0?"down":"mut"}">${ch>0?"▲":ch<0?"▼":""} ${esc(pct(ch))}</span></span></button>`; }).join("")||'<div class="empty">Không tìm thấy mã nào.</div>';
   $("mkFoot").textContent=data.at?`Cập nhật ${new Date(data.at).toLocaleTimeString("vi-VN",{hour:"2-digit",minute:"2-digit"})} · Nguồn: ${M.seg==="crypto"?"CoinGecko":"DNSE"}`:"";
 }
+function marketPriceText(r){ return M.seg==="crypto"?unitPrice({price:r.price,ccy:"USD"}):(r.index?r.price.toLocaleString("vi-VN",{maximumFractionDigits:2}):nf0.format(r.price)+" ₫"); }
+function patchMarket(){ // update only price and % text so logos and rows are not rebuilt
+  const data=M[M.seg]; const rows=document.querySelectorAll("#mkRows .mrow[data-mi]"); if(!data||!rows.length) return false;
+  rows.forEach(el=>{ const r=data.rows[+el.dataset.mi]; if(!r) return; const ch=Number(r.ch)||0;
+    const mp=el.querySelector(".mp"), mc=el.querySelector(".mc"); const t=marketPriceText(r); if(mp&&mp.textContent!==t) mp.textContent=t;
+    const ct=(ch>0?"▲":ch<0?"▼":"")+" "+pct(ch); if(mc&&mc.textContent!==ct){ mc.textContent=ct; mc.className="small mc "+(ch>0?"up":ch<0?"down":"mut"); } });
+  return true; }
 function showView(v){ S.viewTab=v; ls.set("sts.vtab",v); $("app").hidden=v!=="portfolio"; $("market").hidden=v!=="market";
   document.querySelectorAll("[data-nav]").forEach(b=>b.setAttribute("aria-current",b.dataset.nav===v));
   if(v==="market"){ renderMarket(); M.seg==="crypto"?loadCrypto():loadStocks(); } else render(); window.scrollTo(0,0); liveConnect(); }
@@ -954,7 +995,7 @@ async function liveStocks(){
 function liveStart(){
   clearInterval(LIVE.timer); LIVE.timer=setInterval(()=>{
     if(!LIVE.dirty) return; LIVE.dirty=false;
-    if(S.viewTab==="market") renderMarket(); else if(!overlay) render();
+    if(S.viewTab==="market"){ if(!patchMarket()) renderMarket(); } else if(!overlay) render();
     if(Date.now()-LIVE.lastPersist>30e3){ LIVE.lastPersist=Date.now(); persistLocal(); }
   },1000);
   clearInterval(LIVE.stockT); LIVE.stockT=setInterval(liveStocks,15e3);
