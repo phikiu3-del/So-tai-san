@@ -164,6 +164,26 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 @media (prefers-reduced-motion:no-preference){.sheet{animation:up .18s ease-out}@keyframes up{from{transform:translateY(18px);opacity:.6}}}
 body{margin:0;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
+.mstats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.mst{background:var(--surface);border-radius:12px;padding:10px 12px;min-width:0}
+.mst .k{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mst .v{font-weight:700;font-size:16px}
+.mst .s{font-size:12px}
+.mhead{display:grid;grid-template-columns:22px minmax(0,1fr) auto 96px;gap:10px;color:var(--muted);font-size:13px}
+.mrow{display:grid;grid-template-columns:22px minmax(0,1fr) auto 96px;gap:10px;align-items:center;padding:10px 0;width:100%;text-align:left}
+.mrow .rk{font-size:13px;text-align:center}
+.mrow .asset .nm,.mrow .asset .sub{display:block}
+.mrow img.logo{object-fit:cover;background:var(--raised)}
+.mrow .r{display:flex;flex-direction:column;align-items:flex-end;gap:2px}
+.mrow .big{font-size:15px;font-weight:500}
+.spk{width:92px;height:34px;display:block}
+.bnav{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:1fr 1fr;background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line);padding:6px max(16px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.bnav button{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;font-weight:600;color:var(--muted);padding:4px}
+.bnav button svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.bnav button[aria-current="true"]{color:var(--accent)}
+.wrap{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+@media (max-width:400px){.mhead,.mrow{grid-template-columns:20px minmax(0,1fr) auto 80px;gap:8px}.spk{width:78px}.mst .v{font-size:14px}}
+
 .apage{position:fixed;inset:0;z-index:40;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch}
 .apage .head .logo{width:40px;height:40px}
 .apage .stats{grid-template-columns:repeat(3,1fr)}
@@ -246,6 +266,21 @@ img{max-width:100%}
 
   <p class="foot" id="foot">Giá crypto, cổ phiếu và tỷ giá USD tự cập nhật khi mở app (cần mạng). Giá vàng nhập tay ở nút ⟳. Dữ liệu chỉ lưu trong máy này, nhớ sao lưu ra file ở nút ⚙.</p>
 </div>
+
+<div class="wrap" id="market" hidden>
+  <header class="head"><h1 style="font-size:clamp(24px,6vw,30px);font-weight:800;margin:0">Thị trường</h1><span class="sp"></span>
+    <button class="iconbtn" id="mkRefresh" aria-label="Tải lại"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.5 6.2L3 16M3 21v-5h5"/></svg></button></header>
+  <div class="mstats" id="mkStats"></div>
+  <nav class="mainTabs" role="tablist"><button role="tab" data-mseg="crypto">Crypto</button><button role="tab" data-mseg="stock">Chứng khoán VN</button></nav>
+  <input class="inp" id="mkSearch" placeholder="Tìm mã, VD: BTC, FPT" autocomplete="off" autocapitalize="characters">
+  <div class="mhead" id="mkHead"></div>
+  <div id="mkRows"></div>
+  <p class="foot" id="mkFoot"></p>
+</div>
+<nav class="bnav" aria-label="Điều hướng chính">
+  <button data-nav="market"><svg viewBox="0 0 24 24"><path d="M3 17l5-6 4 4 8-9"/><path d="M14 6h6v6"/></svg>Thị trường</button>
+  <button data-nav="portfolio"><svg viewBox="0 0 24 24"><path d="M21 12A9 9 0 1 1 12 3v9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/></svg>Danh mục</button>
+</nav>
 
 <script>
 (function(){
@@ -412,7 +447,7 @@ const SORTS={value:"Giá trị nắm giữ",pnl:"Lãi / lỗ",ch:"Biến động
 function renderRows(c){
   $("sortBtn").textContent=SORTS[S.sort];
   const el=$("rows");
-  if(!c.rows.length){ el.innerHTML=`<div class="empty"><b>Danh mục này chưa có tài sản</b>Bấm "Giao dịch mới" để ghi lần mua đầu tiên, hoặc nhập số dư tiền mặt.${Object.keys(S.txs).length?"":`<div style="margin-top:14px"><button class="btn" data-act="demo">Xem thử với dữ liệu mẫu</button></div>`}</div>`; return; }
+  if(!c.rows.length){ el.innerHTML=`<div class="empty"><b>Danh mục này chưa có tài sản</b>Bấm "Giao dịch mới" để ghi lần mua đầu tiên, hoặc nhập số dư tiền mặt.</div>`; return; }
   const rows=c.rows.slice().sort((a,b)=>S.sort==="pnl"?b.pnl-a.pnl:S.sort==="ch"?b.p.ch-a.p.ch:b.value-a.value);
   el.innerHTML=rows.map(r=>{
     const unit=r.type==="cash"?r.symbol:(TYPES[r.type].unit||r.symbol);
@@ -565,8 +600,9 @@ function drawSeries(el,pts,o={}){
 }
 let assetPage=null;
 function closeAsset(){ if(assetPage){ assetPage.remove(); assetPage=null; document.body.style.overflow=""; } }
-function assetSheet(k){
-  const c=compute(S.pid); const r=c.rows.find(x=>key(x.type,x.symbol)===k); if(!r) return;
+function assetSheet(k,info){
+  const c=compute(S.pid); let r=c.rows.find(x=>key(x.type,x.symbol)===k);
+  if(!r){ if(!info) return; const sp=S.prices.symbols?.[info.symbol]; r={type:info.type,symbol:info.symbol,name:info.name||"",qty:0,cost:0,value:0,pnl:0,ccy:info.ccy,locations:new Set(),p:{price:info.price||sp?.price||0,ccy:info.ccy,ch:info.ch||0,known:true}}; }
   const txs=Object.values(S.txs).filter(t=>(S.pid===ALL||t.pid===S.pid)&&key(t.assetType,t.symbol)===k).sort((a,b)=>(b.date||"").localeCompare(a.date||"")||(b.createdAt||"").localeCompare(a.createdAt||""));
   const avg=r.qty?r.cost/r.qty:0; const hasHist=r.type==="crypto"||r.type==="stock";
   const pccy=String(r.p.ccy||"VND").toUpperCase(), avgNative=avg/fx(pccy);
@@ -582,7 +618,7 @@ function assetSheet(k){
       <div class="pl" id="ap_chg"></div></section>
     ${hasHist?`<div class="range" id="ap_range" style="grid-template-columns:repeat(6,1fr)">${RANGES.map(([d,l])=>`<button data-r="${d}">${l}</button>`).join("")}</div><div class="chart" id="ap_chart"><div class="hint">Đang tải biểu đồ…</div></div>`
       :`<div class="chart"><div class="hint">${r.type==="gold"?"Chưa có nguồn giá vàng lịch sử. Giá vàng hiện tại anh nhập ở nút ⟳.":"Loại tài sản này không có biểu đồ giá."}</div></div>`}
-    <div class="sect">Vị thế của anh</div>
+    ${r.qty>0?`<div class="sect">Vị thế của anh</div>
     <div class="stats">
       <div class="stat"><div class="k">Giá trị nắm giữ</div><div class="v mask">${esc(money(r.value,{compact:true}))}</div></div>
       <div class="stat"><div class="k">Số lượng</div><div class="v mask">${esc(qtyFmt(r.qty))}</div></div>
@@ -590,10 +626,10 @@ function assetSheet(k){
       <div class="stat"><div class="k">Lãi / lỗ</div><div class="v ${r.pnl>0?"up":r.pnl<0?"down":""} mask">${r.type==="cash"&&r.symbol==="VND"?"—":esc(money(r.pnl,{sign:true,compact:true}))}</div></div>
       <div class="stat"><div class="k">Tỷ suất</div><div class="v ${r.pnl>0?"up":r.pnl<0?"down":""}">${r.cost>0&&!(r.type==="cash"&&r.symbol==="VND")?(r.pnl>=0?"+":"-")+esc(pct(r.pnl/r.cost*100)):"—"}</div></div>
       <div class="stat"><div class="k">Tỷ trọng</div><div class="v">${c.value>0?esc((r.value/c.value*100).toLocaleString("vi-VN",{maximumFractionDigits:1}))+"%":"—"}</div></div>
-    </div>
-    <div class="sect">Giao dịch</div>
-    <div>${txs.map(t=>`<button class="tx" data-tx="${esc(t.id)}"><div><span class="side ${t.side==="sell"?"sell":"buy"}">${r.type==="cash"?(t.side==="sell"?"Rút":"Nạp"):(t.side==="sell"?"Bán":"Mua")}</span>${esc(qtyFmt(Number(t.qty)||0))}${r.type==="cash"?"":" × "+esc(unitPrice({price:Number(t.price)||0,ccy:t.ccy}))}</div><div class="r mut" style="font-size:13px">${esc(String(t.date).split("-").reverse().join("/"))}</div></button>`).join("")}</div>
-    <div class="sides apbtns"><button class="btn" id="ap_sell">${r.type==="cash"?"Rút":"Bán"}</button><button class="btn primary" id="ap_buy">${r.type==="cash"?"Nạp thêm":"Mua thêm"}</button></div>
+    </div>`:""}
+    ${txs.length?`<div class="sect">Giao dịch</div>
+    <div>${txs.map(t=>`<button class="tx" data-tx="${esc(t.id)}"><div><span class="side ${t.side==="sell"?"sell":"buy"}">${r.type==="cash"?(t.side==="sell"?"Rút":"Nạp"):(t.side==="sell"?"Bán":"Mua")}</span>${esc(qtyFmt(Number(t.qty)||0))}${r.type==="cash"?"":" × "+esc(unitPrice({price:Number(t.price)||0,ccy:t.ccy}))}</div><div class="r mut" style="font-size:13px">${esc(String(t.date).split("-").reverse().join("/"))}</div></button>`).join("")}</div>`:""}
+    <div class="sides apbtns"${r.qty>0?"":' style="grid-template-columns:1fr"'}><button class="btn" id="ap_sell"${r.qty>0?"":" hidden"}>${r.type==="cash"?"Rút":"Bán"}</button><button class="btn primary" id="ap_buy">${r.type==="cash"?"Nạp thêm":r.qty>0?"Mua thêm":"Thêm giao dịch mua"}</button></div>
   </div>`;
   document.body.appendChild(assetPage); document.body.style.overflow="hidden"; assetPage.classList.toggle("masked",S.masked);
   const q=id=>assetPage.querySelector("#"+id);
@@ -754,23 +790,6 @@ function settingsSheet(){
 }
 function applyTheme(){ const t=ls.get("sts.theme","dark"); if(t==="auto") document.documentElement.removeAttribute("data-theme"); else document.documentElement.setAttribute("data-theme",t);
   const m=document.querySelector('meta[name="theme-color"]'); if(m) m.content=getComputedStyle(document.documentElement).getPropertyValue("--bg").trim()||"#151824"; }
-function loadDemo(){
-  const D=864e5, now=Date.now(), iso=t=>new Date(t).toISOString().slice(0,10);
-  const tx=(id,o)=>S.txs[id]={id,pid:"main",fee:0,name:"",location:"",example:true,createdAt:new Date().toISOString(),...o};
-  S.portfolios.main=S.portfolios.main||{name:"Danh mục chính",order:0};
-  tx("ex1",{side:"buy",assetType:"cash",symbol:"VND",qty:150000000,price:1,ccy:"VND",date:iso(now-90*D),location:"Ngân hàng"});
-  tx("ex2",{side:"buy",assetType:"gold",symbol:"SJC",name:"Vàng miếng SJC",qty:2,price:120000000,ccy:"VND",date:iso(now-100*D),location:"Két nhà"});
-  tx("ex3",{side:"buy",assetType:"stock",symbol:"FPT",qty:500,price:120000,ccy:"VND",date:iso(now-80*D),location:"SSI"});
-  tx("ex4",{side:"buy",assetType:"crypto",symbol:"BTC",name:"Bitcoin",qty:0.05,price:90000,ccy:"USD",date:iso(now-60*D),location:"Binance"});
-  tx("ex5",{side:"buy",assetType:"crypto",symbol:"ETH",name:"Ethereum",qty:1.5,price:3500,ccy:"USD",date:iso(now-55*D),location:"Binance"});
-  tx("ex6",{side:"sell",assetType:"crypto",symbol:"ETH",name:"Ethereum",qty:0.3,price:3900,ccy:"USD",date:iso(now-20*D),location:"Binance"});
-  const sy=S.prices.symbols; if(!sy.SJC) sy.SJC={price:150000000,ccy:"VND",change24h:0,updatedAt:new Date().toISOString(),src:"mẫu"};
-  ["BTC","ETH","FPT"].forEach((k,i)=>{ if(!sy[k]) sy[k]={price:[95000,3200,110000][i],ccy:i<2?"USD":"VND",change24h:0,updatedAt:new Date().toISOString(),src:"mẫu"}; });
-  const c=compute("main"), base=c.value-c.total, arr=[]; let v=c.value*0.9;
-  for(let i=60;i>=1;i--){ v=v*(1+(Math.sin(i*1.7)*0.012+0.0019)); arr.push([now-i*D,Math.round(v),Math.round(base)]); }
-  S.history={series:{main:arr,[ALL]:arr.slice()}};
-  persistLocal(); render(); refreshPrices(false).then(()=>recordHistory());
-}
 
 /* ---------- live prices ---------- */
 async function getJSON(url,ms=9000){ const ac=new AbortController(); const t=setTimeout(()=>ac.abort(),ms); try{ const r=await fetch(url,{signal:ac.signal,cache:"no-store"}); if(!r.ok) throw new Error(r.status); return await r.json(); } finally{ clearTimeout(t); } }
@@ -816,6 +835,71 @@ async function refreshPrices(manual){
   try{ return await refreshing; } finally{ refreshing=null; }
 }
 
+/* ---------- market tab ---------- */
+const VN30=["ACB","BCM","BID","BVH","CTG","FPT","GAS","GVR","HDB","HPG","LPB","MBB","MSN","MWG","PLX","SAB","SHB","SSB","SSI","STB","TCB","TPB","VCB","VHM","VIB","VIC","VJC","VNM","VPB","VRE"];
+const M={seg:ls.get("sts.mseg","crypto"),q:"",crypto:ls.get("sts.mk.crypto",null),stock:ls.get("sts.mk.stock",null),global:ls.get("sts.mk.global",null),loading:{}};
+function downsample(a,n){ if(!Array.isArray(a)||a.length<=n) return a||[]; const out=[]; for(let i=0;i<n;i++) out.push(a[Math.round(i*(a.length-1)/(n-1))]); return out; }
+function spark(vals,w=92,h=34){
+  if(!vals||vals.length<2) return `<svg class="spk" viewBox="0 0 ${w} ${h}"></svg>`;
+  let mn=Math.min(...vals),mx=Math.max(...vals); if(mx===mn){mx+=1;mn-=1;}
+  const up=vals[vals.length-1]>=vals[0], col=up?"var(--up)":"var(--down)";
+  const d=vals.map((v,i)=>(i?"L":"M")+(i*(w-2)/(vals.length-1)+1).toFixed(1)+" "+(h-2-(v-mn)/(mx-mn)*(h-4)).toFixed(1)).join(" ");
+  return `<svg class="spk" viewBox="0 0 ${w} ${h}" aria-hidden="true"><path d="${d}" fill="none" stroke="${col}" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
+}
+function bigUSD(x){ const a=Math.abs(x); if(a>=1e12) return (x/1e12).toLocaleString("en-US",{maximumFractionDigits:2})+" $T"; if(a>=1e9) return (x/1e9).toLocaleString("en-US",{maximumFractionDigits:2})+" $B"; if(a>=1e6) return (x/1e6).toLocaleString("en-US",{maximumFractionDigits:2})+" $M"; return x.toLocaleString("en-US",{maximumFractionDigits:0})+" $"; }
+async function loadCrypto(force){
+  if(M.loading.crypto||(!force&&M.crypto&&Date.now()-M.crypto.at<3*60e3)) return; M.loading.crypto=true; renderMarket();
+  try{
+    const j=await getJSON("https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=100&page=1&sparkline=true&price_change_percentage=24h",15000);
+    if(Array.isArray(j)&&j.length){ M.crypto={at:Date.now(),rows:j.map(c=>({sym:String(c.symbol).toUpperCase(),name:c.name,img:/^https:\/\//.test(c.image||"")?c.image:"",rank:c.market_cap_rank,mcap:c.market_cap,price:c.current_price,ch:c.price_change_percentage_24h,sp:downsample(c.sparkline_in_7d&&c.sparkline_in_7d.price,48)}))}; ls.set("sts.mk.crypto",M.crypto); }
+  }catch(e){
+    // fallback: Binance 24h tickers for a fixed list
+    try{ const syms=["BTC","ETH","BNB","SOL","XRP","DOGE","ADA","TRX","TON","AVAX","LINK","DOT","LTC","SHIB","BCH","NEAR","UNI","APT","SUI","PEPE"];
+      const j=await getJSON("https://data-api.binance.vision/api/v3/ticker/24hr?symbols="+encodeURIComponent(JSON.stringify(syms.map(s=>s+"USDT"))));
+      if(Array.isArray(j)) M.crypto={at:Date.now(),rows:j.map((t,i)=>({sym:t.symbol.replace(/USDT$/,""),name:"",img:"",rank:i+1,mcap:0,price:Number(t.lastPrice),ch:Number(t.priceChangePercent),sp:[]}))}; }catch(e2){}
+  }
+  M.loading.crypto=false; renderMarket();
+  try{ const g=await getJSON("https://api.coingecko.com/api/v3/global"); const fg=await getJSON("https://api.alternative.me/fng/?limit=1").catch(()=>null);
+    M.global={mcap:g.data.total_market_cap.usd,mch:g.data.market_cap_change_percentage_24h_usd,btc:g.data.market_cap_percentage.btc,fng:fg&&fg.data&&fg.data[0]?{v:Number(fg.data[0].value),l:fg.data[0].value_classification}:null}; ls.set("sts.mk.global",M.global); renderMarket(); }catch(e){}
+}
+async function loadStocks(force){
+  if(M.loading.stock||(!force&&M.stock&&Date.now()-M.stock.at<3*60e3)) return; M.loading.stock=true; renderMarket();
+  const held=[...new Set(Object.values(S.txs).filter(t=>t.assetType==="stock").map(t=>String(t.symbol).toUpperCase()))];
+  const list=["VNINDEX",...new Set([...held,...VN30])];
+  const to=Math.floor(Date.now()/1000), from=to-25*86400;
+  const rows=await Promise.all(list.map(async(sym,i)=>{ const kind=sym==="VNINDEX"?"index":"stock";
+    try{ const j=await getJSON(`https://services.entrade.com.vn/chart-api/v2/ohlcs/${kind}?resolution=1D&symbol=${sym}&from=${from}&to=${to}`); const c=(j&&j.c||[]).map(Number); if(c.length<2) return null;
+      const mul=kind==="stock"?1000:1, last=c[c.length-1], prev=c[c.length-2];
+      return {sym,name:sym==="VNINDEX"?"Chỉ số VN-Index":held.includes(sym)?"Đang nắm giữ":"VN30",img:"",rank:i,mcap:0,price:last*mul,ch:prev?(last-prev)/prev*100:0,sp:c.slice(-10),index:kind==="index"}; }catch(e){ return null; } }));
+  const ok=rows.filter(Boolean); if(ok.length){ M.stock={at:Date.now(),rows:ok}; ls.set("sts.mk.stock",M.stock); }
+  M.loading.stock=false; renderMarket();
+}
+function renderMarket(){
+  const root=$("market"); if(!root||root.hidden) return;
+  document.querySelectorAll("[data-mseg]").forEach(b=>b.setAttribute("aria-selected",b.dataset.mseg===M.seg));
+  const g=M.global; $("mkStats").hidden=M.seg!=="crypto";
+  $("mkStats").innerHTML=`<div class="mst"><div class="k">Vốn hóa crypto</div><div class="v">${g?esc(bigUSD(g.mcap)):"—"}</div>${g?`<div class="${g.mch>=0?"up":"down"} s">${g.mch>=0?"▲":"▼"} ${esc(pct(g.mch))}</div>`:""}</div>
+    <div class="mst"><div class="k">Tỷ lệ BTC</div><div class="v">${g?esc(g.btc.toLocaleString("vi-VN",{maximumFractionDigits:1}))+"%":"—"}</div></div>
+    <div class="mst"><div class="k">Sợ hãi & Tham lam</div><div class="v">${g&&g.fng?esc(g.fng.v):"—"}</div>${g&&g.fng?`<div class="s mut">${esc({"Extreme Fear":"Rất sợ hãi","Fear":"Sợ hãi","Neutral":"Trung lập","Greed":"Tham lam","Extreme Greed":"Rất tham lam"}[g.fng.l]||g.fng.l)}</div>`:""}</div>`;
+  const data=M[M.seg]; const el=$("mkRows");
+  $("mkHead").innerHTML=M.seg==="crypto"?'<span>#</span><span>Vốn hóa thị trường</span><span class="r">Giá</span><span class="r">24 giờ %</span>':'<span>#</span><span>Mã</span><span class="r">Giá</span><span class="r">Phiên gần nhất</span>';
+  if(!data){ el.innerHTML=`<div class="empty">${M.loading[M.seg]?"Đang tải…":navigator.onLine?"Không tải được dữ liệu, kéo xuống hoặc bấm ⟳ để thử lại.":"Cần có mạng để xem thị trường."}</div>`; return; }
+  const q=M.q.trim().toUpperCase(); const heldSet=new Set(Object.values(S.txs).map(t=>String(t.symbol).toUpperCase()));
+  const rows=data.rows.filter(r=>!q||r.sym.includes(q)||String(r.name).toUpperCase().includes(q));
+  el.innerHTML=rows.map((r,i)=>{ const usd=M.seg==="crypto";
+    const price=usd?unitPrice({price:r.price,ccy:"USD"}):(r.index?r.price.toLocaleString("vi-VN",{maximumFractionDigits:2}):nf0.format(r.price)+" ₫");
+    const logo=r.img?`<img class="logo" src="${esc(r.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'logo',textContent:'${esc(initials(r.sym))}'}))">`:`<span class="logo" style="background:${usd?"var(--c-crypto)":"var(--c-stock)"}">${esc(initials(r.sym))}</span>`;
+    const ch=Number(r.ch)||0;
+    return `<button class="mrow" data-mi="${data.rows.indexOf(r)}"><span class="rk mut">${usd?esc(r.rank||i+1):(r.index?"":esc(i))}</span>
+      <span class="asset">${logo}<span style="min-width:0"><span class="nm">${esc(r.sym)}${heldSet.has(r.sym)?' <span class="tag">giữ</span>':""}</span><span class="sub">${usd?(r.mcap?esc(bigUSD(r.mcap)):esc(r.name)):esc(r.name)}</span></span></span>
+      <span class="r big">${esc(price)}</span>
+      <span class="r">${spark(r.sp)}<span class="small ${ch>0?"up":ch<0?"down":"mut"}">${ch>0?"▲":ch<0?"▼":""} ${esc(pct(ch))}</span></span></button>`; }).join("")||'<div class="empty">Không tìm thấy mã nào.</div>';
+  $("mkFoot").textContent=data.at?`Cập nhật ${new Date(data.at).toLocaleTimeString("vi-VN",{hour:"2-digit",minute:"2-digit"})} · Nguồn: ${M.seg==="crypto"?"CoinGecko":"DNSE"}`:"";
+}
+function showView(v){ S.viewTab=v; ls.set("sts.vtab",v); $("app").hidden=v!=="portfolio"; $("market").hidden=v!=="market";
+  document.querySelectorAll("[data-nav]").forEach(b=>b.setAttribute("aria-current",b.dataset.nav===v));
+  if(v==="market"){ renderMarket(); M.seg==="crypto"?loadCrypto():loadStocks(); } else render(); window.scrollTo(0,0); }
+
 /* ---------- events ---------- */
 $("pfBtn").onclick=pfSheet;
 $("pricesBtn").onclick=pricesSheet;
@@ -824,21 +908,37 @@ $("eyeBtn").onclick=()=>{S.masked=!S.masked; ls.set("sts.mask",S.masked); render
 $("plusBtn").onclick=()=>txForm(null); $("newTx").onclick=()=>txForm(null); $("newTx2").onclick=()=>txForm(null);
 $("clearExamples").onclick=e=>clearExamples(e.currentTarget);
 $("setBtn").onclick=settingsSheet;
+document.querySelector(".bnav").onclick=e=>{const b=e.target.closest("[data-nav]"); if(b) showView(b.dataset.nav);};
+document.querySelector("#market .mainTabs").onclick=e=>{const b=e.target.closest("[data-mseg]"); if(!b) return; M.seg=b.dataset.mseg; ls.set("sts.mseg",M.seg); renderMarket(); M.seg==="crypto"?loadCrypto():loadStocks();};
+$("mkSearch").oninput=e=>{M.q=e.target.value; renderMarket();};
+$("mkRefresh").onclick=()=>M.seg==="crypto"?loadCrypto(true):loadStocks(true);
+$("mkRows").onclick=e=>{const b=e.target.closest("[data-mi]"); if(!b) return; const r=M[M.seg].rows[+b.dataset.mi]; if(!r||r.index) return;
+  assetSheet(key(M.seg,r.sym),{type:M.seg,symbol:r.sym,name:r.name&&M.seg==="crypto"?r.name:"",price:r.price,ccy:M.seg==="crypto"?"USD":"VND",ch:Number(r.ch)||0});};
 document.querySelector(".mainTabs").onclick=e=>{const b=e.target.closest("[data-main]"); if(b){S.main=b.dataset.main; render();}};
 document.querySelector(".chips").onclick=e=>{const b=e.target.closest("[data-sub]"); if(b){S.sub=b.dataset.sub; render();}};
 $("range").onclick=e=>{const b=e.target.closest("[data-r]"); if(b){S.range=Number(b.dataset.r); ls.set("sts.range",S.range); render();}};
 $("sortBtn").onclick=()=>{const k=Object.keys(SORTS); S.sort=k[(k.indexOf(S.sort)+1)%k.length]; render();};
-$("rows").onclick=e=>{ if(e.target.closest('[data-act="demo"]')) return loadDemo(); const b=e.target.closest("[data-k]"); if(b) assetSheet(b.dataset.k);};
+$("rows").onclick=e=>{ const b=e.target.closest("[data-k]"); if(b) assetSheet(b.dataset.k);};
 $("txList").onclick=e=>{const b=e.target.closest("[data-tx]"); if(b&&S.txs[b.dataset.tx]) txForm(S.txs[b.dataset.tx]);};
 
 /* ---------- boot ---------- */
 function setStatus(m){ const n=$("statusNote"); n.hidden=!m; n.textContent=m||""; }
 applyTheme();
-(function(){ const sv=ls.get("sts.local",null); if(validSnap(sv)) applySnap(sv); })();
-render();
+S.viewTab=ls.get("sts.vtab","portfolio");
+function purgeExamples(){
+  const ex=Object.values(S.txs).filter(t=>t.example); if(!ex.length) return false;
+  ex.forEach(t=>delete S.txs[t.id]);
+  for(const [id,p] of Object.entries(S.portfolios)) if(p&&p.example) delete S.portfolios[id];
+  const used=new Set(Object.values(S.txs).map(t=>String(t.symbol).toUpperCase()));
+  for(const [k,v] of Object.entries(S.prices.symbols||{})) if(v&&v.src==="mẫu"&&!used.has(k)) delete S.prices.symbols[k];
+  S.history={series:{}};
+  persistLocal(); return true;
+}
+(function(){ const sv=ls.get("sts.local",null); if(validSnap(sv)) applySnap(sv); purgeExamples(); })();
+showView(S.viewTab);
 (async()=>{
   try{ navigator.storage&&navigator.storage.persist&&navigator.storage.persist(); }catch(e){}
-  try{ const live=await idb.get("live"); const at=ls.get("sts.savedAt",0); if(validSnap(live)&&live.at>at+1000){ applySnap(live); render(); toast("Đã khôi phục dữ liệu đã lưu"); } }catch(e){}
+  try{ const live=await idb.get("live"); const at=ls.get("sts.savedAt",0); if(validSnap(live)&&live.at>at+1000){ applySnap(live); purgeExamples(); render(); if(Object.keys(S.txs).length) toast("Đã khôi phục dữ liệu đã lưu"); } }catch(e){}
   const last=Date.parse(S.prices.autoAt||0)||0;
   if(Object.keys(S.txs).length&&Date.now()-last>5*60e3) refreshPrices(false);
   document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible"&&Object.keys(S.txs).length&&Date.now()-(Date.parse(S.prices.autoAt||0)||0)>5*60e3) refreshPrices(false); });
