@@ -46,12 +46,46 @@ const vn = await pool([...VN_IDX, ...VN], 6, async sym => {
   let prev = 0; for (let k = d.s.t.length - 1; k >= 0; k--) if (day(d.s.t[k]) < lastDay) { prev = c[k]; break; }
   return { p, ch: prev ? +((p - prev) / prev * 100).toFixed(2) : 0, src: d.src, d: d.s, i: i ? lastSession(i.s) : null };
 });
-const us = await pool(US, 6, async sym => {
-  const d = await yahoo(sym, "1y", "1d"); let i = null;
-  try { i = await yahoo(sym, "1d", "5m"); } catch (e) {}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function text(url, ms = 15000) { const c = new AbortController(); const t = setTimeout(() => c.abort(), ms); try { const r = await fetch(url, { headers: UA, signal: c.signal }); if (!r.ok) throw new Error(r.status); return await r.text(); } finally { clearTimeout(t); } }
+const STOOQ = { "^GSPC": "^spx", "^IXIC": "^ndq", "^DJI": "^dji" };
+async function stooq(sym) {
+  const s = STOOQ[sym] || sym.toLowerCase() + ".us";
+  const csv = await text(`https://stooq.com/q/d/l/?s=${encodeURIComponent(s)}&i=d&d1=${new Date((now - 400 * 86400) * 1000).toISOString().slice(0, 10).replace(/-/g, "")}`);
+  const rows = csv.trim().split("\n").slice(1).map(l => l.split(",")).filter(r => r.length >= 5);
+  const d = clean(rows.map(r => Math.floor(Date.parse(r[0] + "T21:00:00Z") / 1000)), rows.map(r => r[4]));
+  if (d.t.length < 2) throw new Error("stooq empty");
+  return { s: d, p: d.c.at(-1), prev: d.c.at(-2) };
+}
+const NASDAQ_IDX = { "^GSPC": "SPX", "^IXIC": "COMP", "^DJI": "INDU" };
+async function nasdaq(sym) {
+  const idx = NASDAQ_IDX[sym], s = idx || sym.replace("-", ".");
+  const cls = idx ? "index" : /^(SPY|QQQ|VOO)$/.test(sym) ? "etf" : "stocks";
+  const f = new Date((now - 370 * 86400) * 1000).toISOString().slice(0, 10), t = new Date(now * 1000).toISOString().slice(0, 10);
+  const r = await j(`https://api.nasdaq.com/api/quote/${encodeURIComponent(s)}/historical?assetclass=${cls}&fromdate=${f}&todate=${t}&limit=400`);
+  const rows = ((r.data && r.data.tradesTable && r.data.tradesTable.rows) || []).slice().reverse();
+  const num = x => Number(String(x).replace(/[$,]/g, ""));
+  const d = clean(rows.map(x => { const [m, dd, y] = x.date.split("/"); return Math.floor(Date.parse(`${y}-${m}-${dd}T21:00:00Z`) / 1000); }), rows.map(x => num(x.close)));
+  if (d.t.length < 2) throw new Error("nasdaq empty");
+  return { s: d, p: d.c.at(-1), prev: d.c.at(-2) };
+}
+async function yahooRetry(sym, range, interval) {
+  for (let k = 0; k < 3; k++) { try { return await yahoo(sym, range, interval); } catch (e) { if (!/429/.test(String(e && e.message))) throw e; await sleep(1500 * (k + 1)); } }
+  throw new Error("yahoo 429");
+}
+const usSrc = {};
+const us = await pool(US, 2, async sym => {
+  let d = null, src = "Yahoo", i = null;
+  try { d = await yahooRetry(sym, "1y", "1d"); } catch (e) {}
+  if (d) { try { i = await yahooRetry(sym, "1d", "5m"); } catch (e) {} }
+  if (!d) { try { d = await stooq(sym); src = "Stooq"; } catch (e) {} }
+  if (!d) { try { d = await nasdaq(sym); src = "Nasdaq"; } catch (e) {} }
+  if (!d) return null;
+  usSrc[src] = (usSrc[src] || 0) + 1;
   const p = (i && i.p) || d.p, prev = (i && i.prev) || d.prev;
-  return { p, ch: prev ? +((p - prev) / prev * 100).toFixed(2) : 0, src: "Yahoo", d: d.s, i: i ? i.s : null };
+  return { p, ch: prev ? +((p - prev) / prev * 100).toFixed(2) : 0, src, d: d.s, i: i ? i.s : null };
 });
+console.log("us sources", JSON.stringify(usSrc));
 console.log("vn", Object.keys(vn).length, "us", Object.keys(us).length);
 if (Object.keys(vn).length + Object.keys(us).length === 0) process.exit(1);
 writeFileSync("market.json", JSON.stringify({ at: Date.now(), vn, us }));
