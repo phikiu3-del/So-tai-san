@@ -73,13 +73,23 @@ async function yahooRetry(sym, range, interval) {
   for (let k = 0; k < 3; k++) { try { return await yahoo(sym, range, interval); } catch (e) { if (!/429/.test(String(e && e.message))) throw e; await sleep(1500 * (k + 1)); } }
   throw new Error("yahoo 429");
 }
+const CNBC = { "^GSPC": ".SPX", "^IXIC": ".IXIC", "^DJI": ".DJI" };
+async function cnbc(sym) {
+  const r = await j(`https://ts-api.cnbc.com/harmony/app/charts/1Y.json?symbol=${encodeURIComponent(CNBC[sym] || sym)}`);
+  const bars = (r.barData && r.barData.priceBars) || [];
+  const d = clean(bars.map(b => Math.floor(Number(b.tradeTimeinMills) / 1000)), bars.map(b => b.close));
+  if (d.t.length < 2) throw new Error("cnbc empty");
+  return { s: d, p: d.c.at(-1), prev: d.c.at(-2) };
+}
+let yahooFails = 0;
 const usSrc = {};
 const us = await pool(US, 2, async sym => {
   let d = null, src = "Yahoo", i = null;
-  try { d = await yahooRetry(sym, "1y", "1d"); } catch (e) {}
+  if (yahooFails < 4) { try { d = await yahooRetry(sym, "1y", "1d"); yahooFails = 0; } catch (e) { yahooFails++; } }
   if (d) { try { i = await yahooRetry(sym, "1d", "5m"); } catch (e) {} }
   if (!d) { try { d = await stooq(sym); src = "Stooq"; } catch (e) {} }
   if (!d) { try { d = await nasdaq(sym); src = "Nasdaq"; } catch (e) {} }
+  if (!d) { try { d = await cnbc(sym); src = "CNBC"; } catch (e) {} }
   if (!d) return null;
   usSrc[src] = (usSrc[src] || 0) + 1;
   const p = (i && i.p) || d.p, prev = (i && i.prev) || d.prev;
