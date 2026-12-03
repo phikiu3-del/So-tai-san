@@ -302,6 +302,10 @@ img.logo.pad{background:#fff;object-fit:contain;padding:3px}
 
 .seg3.mini{display:inline-grid;grid-template-columns:repeat(3,auto);padding:2px}
 .seg3.mini button{padding:6px 12px;font-size:13px}
+
+/* iOS home-screen app: keep the tab bar flush with the screen bottom */
+.bnav{bottom:calc(-1 * var(--bgap,0px))}
+.bnav::after{content:"";position:absolute;left:0;right:0;top:100%;height:240px;background:inherit;pointer-events:none}
 </style>
 </head>
 <body>
@@ -1373,6 +1377,8 @@ $("eyeBtn").onclick=()=>{S.masked=!S.masked; ls.set("sts.mask",S.masked); render
 $("plusBtn").onclick=()=>txForm(null); $("newTx").onclick=()=>txForm(null); $("newTx2").onclick=()=>txForm(null);
 $("clearExamples").onclick=e=>clearExamples(e.currentTarget);
 $("setBtn").onclick=settingsSheet;
+function fixBottomGap(){ try{ const sa=navigator.standalone||matchMedia("(display-mode: standalone)").matches; const portrait=innerHeight>innerWidth; const g=sa&&portrait?Math.round(Math.max(screen.height,screen.width)-innerHeight):0; document.documentElement.style.setProperty("--bgap",(g>0&&g<160?g:0)+"px"); }catch(e){} }
+fixBottomGap(); addEventListener("resize",fixBottomGap); addEventListener("orientationchange",()=>setTimeout(fixBottomGap,300)); document.addEventListener("visibilitychange",fixBottomGap);
 document.querySelector(".bnav").onclick=e=>{const b=e.target.closest("[data-nav]"); if(b) showView(b.dataset.nav);};
 document.querySelector("#market .mainTabs").onclick=e=>{const b=e.target.closest("[data-mseg]"); if(!b) return; M.seg=b.dataset.mseg; ls.set("sts.mseg",M.seg); renderMarket(); loadSeg(); liveConnect();};
 $("mkSearch").oninput=e=>{M.q=e.target.value; renderMarket();};
