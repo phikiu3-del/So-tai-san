@@ -601,7 +601,8 @@ const GOLD_SUG=[["SJC","Vàng miếng SJC"],["NHAN9999","Nhẫn tròn 9999"],["P
 function unitWord(type){ return type==="crypto"?"mỗi đồng coin":(type==="stock"||type==="us")?"mỗi cổ phiếu":type==="gold"?"mỗi lượng":"mỗi đơn vị"; }
 const LOGO_MEM=(()=>{ try{ return JSON.parse(localStorage.getItem("sts.logos")||"{}"); }catch(e){ return {}; } })();
 function rememberLogo(sym,img){ if(!img||LOGO_MEM[sym]===img) return; LOGO_MEM[sym]=img; try{ localStorage.setItem("sts.logos",JSON.stringify(LOGO_MEM)); }catch(e){} }
-function logoURL(type,sym,img){
+function logoURL(type,sym,img){ const u=logoURL0(type,sym,img); return u&&typeof LOGO_BAD!=="undefined"&&LOGO_BAD.has(u)?"":u; }
+function logoURL0(type,sym,img){
   sym=String(sym||"").toUpperCase();
   if(type==="crypto"){ const m=img||LOGO_MEM[sym]||((M.crypto&&M.crypto.rows||[]).find(r=>String(r.sym).toUpperCase()===sym)||{}).img; return m||`https://cdn.jsdelivr.net/gh/spothq/cryptocurrency-icons@master/128/color/${sym.toLowerCase()}.png`; }
   if(type==="us"&&!sym.startsWith("^")) return `https://financialmodelingprep.com/image-stock/${encodeURIComponent(sym)}.png`;
@@ -613,8 +614,18 @@ function logoHTML(type,sym,img,cls="logo"){
   const badge=`<span class="${cls}" style="background:${bg}">${esc(txt)}</span>`;
   if(!u) return badge;
   const pad=type==="stock"||type==="us"?" pad":"";
-  return `<img class="${cls}${pad}" src="${esc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML=this.dataset.fb" data-fb="${esc(badge)}">`;
+  return `<img class="${cls}${pad}" src="${esc(u)}" alt="" decoding="sync" referrerpolicy="no-referrer" onerror="logoFail(this)" data-fb="${esc(badge)}">`;
 }
+// failed logo URLs are remembered so they go straight to the badge next time
+const LOGO_BAD=(()=>{ let o={}; try{ o=JSON.parse(localStorage.getItem("sts.logobad2")||"{}"); }catch(e){} const now=Date.now(); for(const k in o) if(now-o[k]>3*864e5) delete o[k]; return {o,has:u=>!!o[u]}; })();
+window.logoFail=logoFail;
+function logoFail(img){ const u=img.getAttribute("src"); if(u&&navigator.onLine){ LOGO_BAD.o[u]=Date.now(); try{ localStorage.setItem("sts.logobad2",JSON.stringify(LOGO_BAD.o)); }catch(e){} } img.outerHTML=img.dataset.fb; }
+// keep decoded logo elements and reuse them when a list re-renders, so logos never blink
+const LOGO_EL=new Map();
+document.addEventListener("load",e=>{ const t=e.target; if(t&&t.tagName==="IMG"&&t.classList.contains("logo")) LOGO_EL.set(t.getAttribute("src")+"|"+t.className,t); },true);
+new MutationObserver(ms=>{ for(const m of ms) for(const n of m.addedNodes){ if(n.nodeType!==1) continue; const imgs=n.matches&&n.matches("img.logo")?[n]:n.querySelectorAll?n.querySelectorAll("img.logo"):[];
+  for(const im of imgs){ const k=im.getAttribute("src")+"|"+im.className, c=LOGO_EL.get(k); if(c&&c!==im&&c.complete&&c.naturalWidth&&!c.isConnected) im.replaceWith(c); } } }).observe(document.documentElement,{childList:true,subtree:true});
+function preloadLogos(){ const seen=new Set(); Object.values(S.txs).forEach(t=>{ const k=t.assetType+":"+String(t.symbol).toUpperCase(); if(seen.has(k)) return; seen.add(k); const u=logoURL(t.assetType,t.symbol); if(u){ const im=new Image(); im.referrerPolicy="no-referrer"; im.src=u; } }); }
 function mkRowsOf(type){ const d=type==="crypto"?M.crypto:type==="us"?M.us:type==="stock"?M.stock:null; return (d&&d.rows)||[]; }
 function findAssetInfo(type,sym){
   const r=mkRowsOf(type).find(x=>String(x.sym).toUpperCase()===sym);
@@ -1317,7 +1328,7 @@ function purgeExamples(){
   S.history={series:{}};
   persistLocal(); return true;
 }
-(function(){ const sv=ls.get("sts.local",null); if(validSnap(sv)) applySnap(sv); purgeExamples(); })();
+(function(){ const sv=ls.get("sts.local",null); if(validSnap(sv)) applySnap(sv); purgeExamples(); try{ preloadLogos(); }catch(e){} })();
 showView(S.viewTab);
 liveStart();
 (async()=>{
