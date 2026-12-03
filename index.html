@@ -299,6 +299,9 @@ body{font-size:14px}
 
 img.logo{object-fit:cover;background:var(--raised)}
 img.logo.pad{background:#fff;object-fit:contain;padding:3px}
+
+.seg3.mini{display:inline-grid;grid-template-columns:repeat(3,auto);padding:2px}
+.seg3.mini button{padding:6px 12px;font-size:13px}
 </style>
 </head>
 <body>
@@ -312,7 +315,7 @@ img.logo.pad{background:#fff;object-fit:contain;padding:3px}
     <span class="sp"></span>
     <button class="iconbtn" id="pricesBtn" aria-label="Cập nhật giá" title="Cập nhật giá"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.5 6.2L3 16M3 21v-5h5"/></svg></button>
     <button class="iconbtn" id="setBtn" aria-label="Cài đặt và sao lưu" title="Cài đặt"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
-    <button class="iconbtn" id="ccyBtn" aria-label="Đổi đơn vị hiển thị" title="Đổi VND / USD" style="font-weight:800;font-size:13px">₫</button>
+    <button class="iconbtn" id="ccyBtn" aria-label="Đổi đơn vị hiển thị" title="Đổi tiền tệ hiển thị" style="font-weight:800;font-size:13px">₫</button>
   </header>
 
   <section>
@@ -410,7 +413,8 @@ const S={
 };
 
 /* ---------- money ---------- */
-function fx(c){c=String(c||"VND").toUpperCase(); if(c==="VND")return 1; if(c==="USD"||c==="USDT"||c==="USDC")return Number(S.prices.fx?.USD)||26300; return Number(S.prices.fx?.[c])||1;}
+const FX_DEF={USD:26300,KRW:18.8};
+function fx(c){c=String(c||"VND").toUpperCase(); if(c==="VND")return 1; if(c==="USD"||c==="USDT"||c==="USDC")return Number(S.prices.fx?.USD)||FX_DEF.USD; return Number(S.prices.fx?.[c])||FX_DEF[c]||1;}
 const key=(t,s)=>t+":"+String(s).toUpperCase();
 function pfName(id){ if(id===ALL) return "Tất cả danh mục"; return S.portfolios[id]?.name || (id==="main"?"Danh mục chính":"Danh mục"); }
 function pfList(){ const l=Object.entries(S.portfolios).map(([id,p])=>({id,...p})); if(!l.find(p=>p.id==="main") && (!l.length || Object.values(S.txs).some(t=>t.pid==="main"))) l.unshift({id:"main",name:"Danh mục chính",order:0}); return l.sort((a,b)=>(a.order??0)-(b.order??0)||String(a.name).localeCompare(b.name)); }
@@ -447,14 +451,27 @@ function compute(pid, txs){
 }
 
 const nf0=new Intl.NumberFormat("vi-VN",{maximumFractionDigits:0});
-function money(vnd,o={}){
-  const usd=S.view==="USD"; const x=usd?vnd/fx("USD"):vnd; const s=o.sign&&x>0?"+":o.sign&&x<0?"-":""; const a=o.sign?Math.abs(x):x;
-  if(o.compact){ const ab=Math.abs(a); if(usd){ if(ab>=1e6) return s+(a/1e6).toLocaleString("en-US",{maximumFractionDigits:2})+"M $"; if(ab>=1e3) return s+(a/1e3).toLocaleString("en-US",{maximumFractionDigits:2})+"K $"; } else { if(ab>=1e9) return s+(a/1e9).toLocaleString("vi-VN",{maximumFractionDigits:2})+" tỷ"; if(ab>=1e6) return s+(a/1e6).toLocaleString("vi-VN",{maximumFractionDigits:1})+" tr"; } }
-  if(usd) return s+a.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})+" $";
-  return s+nf0.format(a)+" ₫";
+const VIEWS=["VND","USD","KRW"], VSYM={VND:"₫",USD:"$",KRW:"₩"};
+function view(){ return VIEWS.includes(S.view)?S.view:"VND"; }
+// format an amount already expressed in currency c
+function fmtIn(x,c,o={}){
+  const s=o.sign&&x>0?"+":o.sign&&x<0?"-":""; const a=o.sign?Math.abs(x):x, ab=Math.abs(a);
+  if(c==="VND"){
+    if(o.compact){ if(ab>=1e12) return s+(a/1e12).toLocaleString("vi-VN",{maximumFractionDigits:2})+" nghìn tỷ"; if(ab>=1e9) return s+(a/1e9).toLocaleString("vi-VN",{maximumFractionDigits:2})+" tỷ"; if(ab>=1e6) return s+(a/1e6).toLocaleString("vi-VN",{maximumFractionDigits:1})+" tr"; }
+    return s+nf0.format(a)+" ₫";
+  }
+  const sym=VSYM[c]||c;
+  if(o.compact){ if(ab>=1e12) return s+(a/1e12).toLocaleString("en-US",{maximumFractionDigits:2})+"T "+sym; if(ab>=1e9) return s+(a/1e9).toLocaleString("en-US",{maximumFractionDigits:2})+"B "+sym; if(ab>=1e6) return s+(a/1e6).toLocaleString("en-US",{maximumFractionDigits:2})+"M "+sym; if(ab>=1e4||(c==="USD"&&ab>=1e3)) return s+(a/1e3).toLocaleString("en-US",{maximumFractionDigits:2})+"K "+sym; }
+  if(c==="KRW") return s+a.toLocaleString("en-US",{maximumFractionDigits:ab<100?2:0})+" ₩";
+  if(o.price) return s+a.toLocaleString("en-US",{maximumFractionDigits:ab<0.01?6:ab<1?4:2})+" "+sym;
+  return s+a.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})+" "+sym;
 }
-function unitPrice(p){ const c=String(p.ccy||"VND").toUpperCase(); if(c==="VND") return nf0.format(p.price)+" ₫"; return p.price.toLocaleString("en-US",{maximumFractionDigits:p.price<1?6:p.price<100?4:2})+" $"; }
-function shortPrice(p){ if(String(p.ccy||"VND").toUpperCase()==="VND"&&p.price>=1e8){ const v=p.price; return (v>=1e9?(v/1e9).toLocaleString("vi-VN",{maximumFractionDigits:2})+" tỷ":(v/1e6).toLocaleString("vi-VN",{maximumFractionDigits:1})+" tr")+" ₫"; } return unitPrice(p); }
+function money(vnd,o={}){ const c=view(); return fmtIn(vnd/fx(c),c,o); }
+// a unit price in its own currency, shown in the display currency
+function toView(v,ccy){ return v*fx(ccy)/fx(view()); }
+function dispPrice(v,ccy){ return fmtIn(toView(Number(v)||0,String(ccy||"VND").toUpperCase()),view(),{price:true}); }
+function unitPrice(p){ const c=String(p.ccy||"VND").toUpperCase(); return c==="VND"?nf0.format(p.price)+" ₫":fmtIn(Number(p.price)||0,c==="USDT"||c==="USDC"?"USD":c,{price:true}); }
+function shortPrice(p){ const c=view(); const v=toView(p.price,String(p.ccy||"VND").toUpperCase()); if(c!=="VND") return fmtIn(v,c,{price:true,compact:v>=1e6}); if(v>=1e8){ return (v>=1e9?(v/1e9).toLocaleString("vi-VN",{maximumFractionDigits:2})+" tỷ":(v/1e6).toLocaleString("vi-VN",{maximumFractionDigits:1})+" tr")+" ₫"; } return fmtIn(v,"VND"); }
 function qtyFmt(q){ return q.toLocaleString("vi-VN",{maximumFractionDigits:q<1?8:4}); }
 function pct(x){ return (x>0?"":"")+Math.abs(x).toLocaleString("vi-VN",{minimumFractionDigits:2,maximumFractionDigits:2})+" %"; }
 function plHTML(v,base){ const cls=v>0?"up":v<0?"down":"mut"; const p=base>0?v/base*100:0; const tri=v>0?"▲":v<0?"▼":""; return `<span class="${cls}"><span class="mask">${esc(money(v,{sign:true}))}</span><span class="tri">${tri}</span>${esc(pct(p))}</span>`; }
@@ -467,7 +484,7 @@ const EYE_OFF='<path d="M3 3l18 18M10.6 5.1A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7
 function render(){
   $("app").classList.toggle("masked",S.masked);
   $("eyeIc").innerHTML=S.masked?EYE_OFF:EYE_ON;
-  $("ccyBtn").textContent=S.view==="USD"?"$":"₫";
+  $("ccyBtn").textContent=VSYM[view()];
   if(S.pid!==ALL && !pfList().find(p=>p.id===S.pid)) S.pid=pfList()[0]?.id||"main";
   $("pfName").textContent=pfName(S.pid);
   const c=compute(S.pid);
@@ -557,7 +574,7 @@ function renderRows(c){
     const unit=r.type==="cash"?r.symbol:(TYPES[r.type].unit||r.symbol);
     const pctPnl=r.cost>0?r.pnl/r.cost*100:0;
     let mid;
-    if(r.type==="cash") mid=`<div class="big mut">—</div><div class="small mut">${esc(r.symbol==="VND"?"":unitPrice({price:fx(r.symbol),ccy:"VND"}))}</div>`;
+    if(r.type==="cash") mid=`<div class="big mut">—</div><div class="small mut">${esc(r.symbol===view()?"":dispPrice(fx(r.symbol),"VND"))}</div>`;
     else if(S.sort==="pnl") mid=`<div class="big">${esc(shortPrice(r.p))}</div><div class="small ${pctPnl>=0?"up":"down"}">${pctPnl>=0?"▲":"▼"} ${esc(pct(pctPnl))}</div>`;
     else mid=`<div class="big">${esc(shortPrice(r.p))}</div><div class="small ${r.p.ch>0?"up":r.p.ch<0?"down":"mut"}">${r.p.ch?(r.p.ch>0?"▲ ":"▼ ")+esc(pct(r.p.ch)):"—"}</div>`;
     const flags=(r.example?'<span class="tag">mẫu</span>':"")+(!r.p.known&&(r.type==="crypto"||r.type==="stock"||r.type==="us")?'<span class="tag warn">giá tay</span>':"");
@@ -660,7 +677,7 @@ function pickAsset(type0,done){
     const custom=s&&/^[A-Z0-9.\-]{1,15}$/.test(s)&&!items.find(i=>i.sym===s);
     const usd=type==="crypto"||type==="us";
     q("px_list").innerHTML=(custom?`<button class="pxrow" data-sym="${esc(s)}">${logoHTML(type,s,"")}<span class="asset"><span class="nm">${esc(s)}</span><span class="sub">Dùng mã này</span></span></button>`:"")+
-      items.map(i=>`<button class="pxrow" data-sym="${esc(i.sym)}">${logoHTML(type,i.sym,i.img)}<span style="min-width:0;flex:1"><span class="nm">${esc(i.sym)}${i.held?' <span class="tag">giữ</span>':""}</span><span class="sub">${esc(i.name||"")}</span></span>${i.price?`<span class="mut" style="font-size:14px">${esc(unitPrice({price:Number(i.price),ccy:usd?"USD":"VND"}))}</span>`:""}</button>`).join("")||
+      items.map(i=>`<button class="pxrow" data-sym="${esc(i.sym)}">${logoHTML(type,i.sym,i.img)}<span style="min-width:0;flex:1"><span class="nm">${esc(i.sym)}${i.held?' <span class="tag">giữ</span>':""}</span><span class="sub">${esc(i.name||"")}</span></span>${i.price?`<span class="mut" style="font-size:14px">${esc(dispPrice(i.price,usd?"USD":"VND"))}</span>`:""}</button>`).join("")||
       `<div class="empty">Nhập mã để thêm</div>`;
   }
   q("px_type").onclick=e=>{ const b=e.target.closest("button"); if(!b) return; type=b.dataset.t; list(); ensure(); };
@@ -847,7 +864,7 @@ function assetSheet(k,info){
   let range=ls.get("sts.arange",7);
   closeAsset(); closeSheet();
   assetPage=document.createElement("div"); assetPage.className="apage";
-  const fmtP=v=>unitPrice({price:v,ccy:pccy});
+  const K=()=>fx(pccy)/fx(view()); const fmtP=v=>dispPrice(v,pccy);
   assetPage.innerHTML=`<div class="wrap">
     <header class="head"><button class="iconbtn" id="ap_back" aria-label="Quay lại"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
       ${logoHTML(r.type,r.symbol)}
@@ -881,7 +898,7 @@ function assetSheet(k,info){
   if(!hasHist) return;
   const marks=txs.filter(t=>t.date).map(t=>({t:Date.parse(t.date+"T12:00:00"),side:t.side}));
   let token=0, lastPts=null, lastDraw=0, drawOpts=null;
-  function redraw(){ const el=q("ap_chart"); if(!el||!lastPts) return; const res=drawSeries(el,lastPts,drawOpts);
+  function redraw(){ const el=q("ap_chart"); if(!el||!lastPts) return; const k=K(); const res=drawSeries(el,k===1?lastPts:lastPts.map(p=>({t:p.t,v:p.v*k})),drawOpts);
     if(range!==1) setChg((res.last-res.first)/res.first*100, RANGES.find(x=>Number(x[0])===range)[1]); else setChg(r.p.ch||((res.last-res.first)/res.first*100),"24 giờ"); }
   apLive={type:r.type,sym:r.symbol,tick(price,ch){ if(!assetPage) return; const pe=q("ap_price"); if(pe) pe.textContent=fmtP(price); r.p.price=price; r.p.ch=ch;
     if(lastPts){ const last=lastPts[lastPts.length-1]; const step=lastPts.length>1?(last.t-lastPts[lastPts.length-2].t):6e4; const now=Date.now();
@@ -896,7 +913,7 @@ function assetSheet(k,info){
     if(my!==token||!assetPage) return; el.style.opacity="";
     if(!pts||pts.length<2){ el.innerHTML=`<div class="hint">${navigator.onLine?"Không tải được biểu đồ cho mã này.":"Cần có mạng để xem biểu đồ."}</div>`; return; }
     const ptsLive=pts.slice(); if(r.p.known&&r.p.price>0&&Date.now()-ptsLive[ptsLive.length-1].t<3*864e5) ptsLive[ptsLive.length-1]={t:ptsLive[ptsLive.length-1].t,v:pts[pts.length-1].v};
-    drawOpts={fmt:v=>pccy==="VND"?(v>=1e6?(v/1e6).toLocaleString("vi-VN",{maximumFractionDigits:2})+" tr":nf0.format(v)):v.toLocaleString("en-US",{maximumFractionDigits:v<1?4:v<100?2:0}),ref:avgNative>0?avgNative:null,marks};
+    const vc=view(); drawOpts={fmt:v=>vc==="VND"?(v>=1e6?(v/1e6).toLocaleString("vi-VN",{maximumFractionDigits:2})+" tr":nf0.format(v)):v.toLocaleString("en-US",{maximumFractionDigits:v<1?4:v<100?2:0}),ref:avgNative>0?avgNative*K():null,marks};
     if(r.p.known&&r.p.price>0&&range<=7) ptsLive.push({t:Math.max(Date.now(),ptsLive[ptsLive.length-1].t+1),v:r.p.price});
     lastPts=ptsLive; redraw();
   }
@@ -912,7 +929,7 @@ function pricesSheet(){
    <div class="plist">
     <div class="prow fxrow"><span class="s">Tỷ giá USD</span><input class="inp" id="p_fx" inputmode="decimal"><span class="help" style="grid-column:3/-1">₫ / 1 $</span></div>
     <div class="prow help" style="margin-bottom:-4px"><span>Mã</span><span>Giá / đơn vị</span><span>Tiền tệ</span><span>% 24h</span></div>
-    ${syms.map(s=>{const p=S.prices.symbols?.[s]||{}; const c=p.ccy||guess(s); return `<div class="prow" data-s="${esc(s)}"><span class="s">${esc(s)}</span><input class="inp pv" inputmode="decimal" value="${esc(p.price??"")}" aria-label="Giá ${esc(s)}"><select class="inp pc" aria-label="Tiền tệ ${esc(s)}"><option ${c==="VND"?"selected":""}>VND</option><option ${c==="USD"?"selected":""}>USD</option></select><input class="inp pch" inputmode="decimal" value="${esc(p.change24h??"")}" aria-label="% 24h ${esc(s)}"><span class="when">${esc(when(p.updatedAt,p.price>0))}${p.src?" · "+esc(p.src):""}</span></div>`;}).join("")}
+    ${syms.map(s=>{const p=S.prices.symbols?.[s]||{}; const c=p.ccy||guess(s); return `<div class="prow" data-s="${esc(s)}"><span class="s">${esc(s)}</span><input class="inp pv" inputmode="decimal" value="${esc(p.price??"")}" aria-label="Giá ${esc(s)}"><select class="inp pc" aria-label="Tiền tệ ${esc(s)}"><option ${c==="VND"?"selected":""}>VND</option><option ${c==="USD"?"selected":""}>USD</option><option ${c==="KRW"?"selected":""}>KRW</option></select><input class="inp pch" inputmode="decimal" value="${esc(p.change24h??"")}" aria-label="% 24h ${esc(s)}"><span class="when">${esc(when(p.updatedAt,p.price>0))}${p.src?" · "+esc(p.src):""}</span></div>`;}).join("")}
    </div>
    <p class="foot" style="margin-top:14px">Crypto lấy giá từ Binance, cổ phiếu VN từ DNSE/VNDirect/TCBS, cổ phiếu Mỹ từ Yahoo Finance, tỷ giá từ open.er-api. Giá vàng và mã không tìm thấy thì nhập tay. Giá nhập tay sẽ bị giá tự động ghi đè nếu mã đó lấy được giá.</p>
    <div class="actions"><button class="btn left" id="p_auto">Lấy giá tự động</button><button class="btn" id="p_cancel">Hủy</button><button class="btn primary" id="p_save">Lưu giá</button></div>`,
@@ -1017,6 +1034,7 @@ function settingsSheet(){
     <div class="pfl">
       <button class="it" id="s_backup"><b>Sao lưu ra file</b><span class="v">${at?"lần cuối "+esc(new Date(at).toLocaleDateString("vi-VN")):"chưa sao lưu"}</span></button>
       <label class="it" style="cursor:pointer"><b>Khôi phục từ file</b><span class="v">chọn file .json</span><input type="file" id="s_restore" accept="application/json,.json" hidden></label>
+      <div class="it"><b>Tiền tệ</b><div class="seg3 mini" id="s_ccy" style="margin-left:auto">${VIEWS.map(c=>`<button data-c="${c}" aria-pressed="${c===view()}">${c==="VND"?"VNĐ":c==="KRW"?"Won":"USD"}</button>`).join("")}</div></div>
       <button class="it" id="s_theme"><b>Giao diện</b><span class="v" id="s_themeV"></span></button>
       <button class="it" id="s_wipe" style="color:var(--down)"><b>Xóa toàn bộ dữ liệu trên máy này</b></button>
     </div>
@@ -1028,6 +1046,7 @@ function settingsSheet(){
     showTh();
     q("s_theme").onclick=()=>{ const k=Object.keys(TH); const n=k[(k.indexOf(ls.get("sts.theme","dark"))+1)%3]; ls.set("sts.theme",n); applyTheme(); showTh(); };
     q("s_close").onclick=closeSheet;
+    q("s_ccy").onclick=e=>{ const b=e.target.closest("[data-c]"); if(!b) return; setView(b.dataset.c); sh.querySelectorAll("#s_ccy button").forEach(x=>x.setAttribute("aria-pressed",x===b)); };
     q("s_backup").onclick=backupFile;
     q("s_restore").onchange=e=>{ const f=e.target.files&&e.target.files[0]; if(f) restoreFile(f); };
     let armed=false; q("s_wipe").onclick=()=>{ if(!armed){ armed=true; q("s_wipe").querySelector("b").textContent="Bấm lần nữa để xóa hết (không hoàn tác được)"; return; }
@@ -1129,12 +1148,12 @@ async function refreshPrices(manual){
     const held=new Map(); Object.values(S.txs).forEach(t=>{ if(t.assetType==="crypto"||t.assetType==="stock"||t.assetType==="us") held.set(String(t.symbol).toUpperCase(),t.assetType); });
     const upd={}; let ok=0, fail=[];
     const jobs=[...held].map(async([sym,type])=>{ const r=type==="crypto"?await cryptoPrice(sym):type==="us"?await usPrice(sym):await stockPrice(sym); if(r){ upd[sym]=r; ok++; } else fail.push(sym); });
-    let fxv=null; jobs.push((async()=>{ try{ const j=await getJSON("https://open.er-api.com/v6/latest/USD"); const v=Number(j?.rates?.VND); if(v>1000) fxv=Math.round(v); }catch(e){} })());
+    let fxv=null, fxk=null; jobs.push((async()=>{ try{ const j=await getJSON("https://open.er-api.com/v6/latest/USD"); const v=Number(j?.rates?.VND), k=Number(j?.rates?.KRW); if(v>1000) fxv=Math.round(v); if(v>1000&&k>100) fxk=Math.round(v/k*1000)/1000; }catch(e){} })());
     await Promise.all(jobs);
     const now=new Date().toISOString();
     const next={symbols:{...(S.prices.symbols||{})},fx:{...(S.prices.fx||{})},updatedAt:now,autoAt:now};
     for(const [k,v] of Object.entries(upd)) next.symbols[k]={...v,updatedAt:now};
-    if(fxv) next.fx.USD=fxv;
+    if(fxv) next.fx.USD=fxv; if(fxk) next.fx.KRW=fxk;
     S.prices=next; persistLocal(); render();
     if(ok||fxv) await recordHistory();
     if(!ok&&!fxv) return "Không lấy được giá, thử lại sau";
@@ -1154,7 +1173,7 @@ function spark(vals,w=92,h=34){
   const d=vals.map((v,i)=>(i?"L":"M")+(i*(w-2)/(vals.length-1)+1).toFixed(1)+" "+(h-2-(v-mn)/(mx-mn)*(h-4)).toFixed(1)).join(" ");
   return `<svg class="spk" viewBox="0 0 ${w} ${h}" aria-hidden="true"><path d="${d}" fill="none" stroke="${col}" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
 }
-function bigUSD(x){ const a=Math.abs(x); if(a>=1e12) return (x/1e12).toLocaleString("en-US",{maximumFractionDigits:2})+" $T"; if(a>=1e9) return (x/1e9).toLocaleString("en-US",{maximumFractionDigits:2})+" $B"; if(a>=1e6) return (x/1e6).toLocaleString("en-US",{maximumFractionDigits:2})+" $M"; return x.toLocaleString("en-US",{maximumFractionDigits:0})+" $"; }
+function bigUSD(x){ return fmtIn(x*fx("USD")/fx(view()),view(),{compact:true}); }
 async function loadCrypto(force){
   if(M.loading.crypto||(!force&&M.crypto&&Date.now()-M.crypto.at<3*60e3)) return; M.loading.crypto=true; renderMarket();
   try{
@@ -1221,7 +1240,7 @@ function renderMarket(){
       <span class="r big mp">${esc(price)}</span>
       <span class="r">${spark(r.sp)}<span class="small mc ${ch>0?"up":ch<0?"down":"mut"}">${ch>0?"▲":ch<0?"▼":""} ${esc(pct(ch))}</span></span></button>`; }).join("")||'<div class="empty">Không tìm thấy mã nào.</div>';
 }
-function marketPriceText(r){ if(r.index) return r.price.toLocaleString(M.seg==="us"?"en-US":"vi-VN",{maximumFractionDigits:2}); return M.seg==="stock"?nf0.format(r.price)+" ₫":unitPrice({price:r.price,ccy:"USD"}); }
+function marketPriceText(r){ if(r.index) return r.price.toLocaleString(M.seg==="us"?"en-US":"vi-VN",{maximumFractionDigits:2}); return dispPrice(r.price,M.seg==="stock"?"VND":"USD"); }
 function patchMarket(){ // update only price and % text so logos and rows are not rebuilt
   const data=M[M.seg]; const rows=document.querySelectorAll("#mkRows .mrow[data-mi]"); if(!data||!rows.length) return false;
   rows.forEach(el=>{ const r=data.rows[+el.dataset.mi]; if(!r) return; const ch=Number(r.ch)||0;
@@ -1297,7 +1316,8 @@ function liveStart(){
 /* ---------- events ---------- */
 $("pfBtn").onclick=pfSheet;
 $("pricesBtn").onclick=pricesSheet;
-$("ccyBtn").onclick=()=>{S.view=S.view==="VND"?"USD":"VND"; ls.set("sts.view",S.view); render();};
+$("ccyBtn").onclick=()=>setView(VIEWS[(VIEWS.indexOf(view())+1)%VIEWS.length]);
+function setView(c){ S.view=c; ls.set("sts.view",c); render(); if(S.viewTab==="market") renderMarket(); if(c==="KRW"&&!S.prices.fx?.KRW&&navigator.onLine) refreshPrices(true); }
 $("eyeBtn").onclick=()=>{S.masked=!S.masked; ls.set("sts.mask",S.masked); render();};
 $("plusBtn").onclick=()=>txForm(null); $("newTx").onclick=()=>txForm(null); $("newTx2").onclick=()=>txForm(null);
 $("clearExamples").onclick=e=>clearExamples(e.currentTarget);
