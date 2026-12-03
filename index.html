@@ -296,6 +296,9 @@ body{font-size:14px}
 @media (max-width:400px){.chips.seg{grid-template-columns:repeat(3,minmax(0,auto))}.chips.seg button{padding:7px 9px;font-size:12.5px}}
 .prow{grid-template-columns:60px minmax(0,1fr) 70px 64px}
 .stats>.stat:last-child:nth-child(odd){grid-column:1/-1}
+
+img.logo{object-fit:cover;background:var(--raised)}
+img.logo.pad{background:#fff;object-fit:contain;padding:3px}
 </style>
 </head>
 <body>
@@ -560,7 +563,7 @@ function renderRows(c){
     const flags=(r.example?'<span class="tag">mẫu</span>':"")+(!r.p.known&&(r.type==="crypto"||r.type==="stock"||r.type==="us")?'<span class="tag warn">giá tay</span>':"");
     const sub=[r.name&&r.name.toUpperCase()!==r.symbol?r.name:TYPES[r.type].label,[...r.locations].join(", ")].filter(Boolean).join(" · ");
     return `<button class="row" data-k="${esc(key(r.type,r.symbol))}">
-      <div class="asset"><span class="logo" style="background:${TYPES[r.type].color}">${esc(initials(r.symbol))}</span><div style="min-width:0"><div class="nm">${esc(r.symbol)}</div><div class="sub">${flags?flags.replace(/margin-left:6px/g,""):""}${esc(sub)}</div></div></div>
+      <div class="asset">${logoHTML(r.type,r.symbol)}<div style="min-width:0"><div class="nm">${esc(r.symbol)}</div><div class="sub">${flags?flags.replace(/margin-left:6px/g,""):""}${esc(sub)}</div></div></div>
       <div class="r">${mid}</div>
       <div class="r"><div class="big mask">${esc(money(r.value))}</div><div class="small mut mask">${esc(qtyFmt(r.qty))} ${esc(unit)}</div></div>
     </button>`;}).join("");
@@ -596,7 +599,22 @@ function closeTxPage(){ if(txPage){ txPage.remove(); txPage=null; document.remov
 let txKeys=()=>{};
 const GOLD_SUG=[["SJC","Vàng miếng SJC"],["NHAN9999","Nhẫn tròn 9999"],["PNJ","Vàng PNJ"],["DOJI","Vàng DOJI"],["BTMC","Bảo Tín Minh Châu"]];
 function unitWord(type){ return type==="crypto"?"mỗi đồng coin":(type==="stock"||type==="us")?"mỗi cổ phiếu":type==="gold"?"mỗi lượng":"mỗi đơn vị"; }
-function logoHTML(type,sym,img,cls="logo"){ return img?`<img class="${cls}" src="${esc(img)}" alt="" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'${cls}',textContent:'${esc(initials(sym))}'}))">`:`<span class="${cls}" style="background:${TYPES[type]?.color||"var(--raised)"}">${esc(initials(String(sym).replace(/^\^/,"")))}</span>`; }
+const LOGO_MEM=(()=>{ try{ return JSON.parse(localStorage.getItem("sts.logos")||"{}"); }catch(e){ return {}; } })();
+function rememberLogo(sym,img){ if(!img||LOGO_MEM[sym]===img) return; LOGO_MEM[sym]=img; try{ localStorage.setItem("sts.logos",JSON.stringify(LOGO_MEM)); }catch(e){} }
+function logoURL(type,sym,img){
+  sym=String(sym||"").toUpperCase();
+  if(type==="crypto"){ const m=img||LOGO_MEM[sym]||((M.crypto&&M.crypto.rows||[]).find(r=>String(r.sym).toUpperCase()===sym)||{}).img; return m||`https://cdn.jsdelivr.net/gh/spothq/cryptocurrency-icons@master/128/color/${sym.toLowerCase()}.png`; }
+  if(type==="us"&&!sym.startsWith("^")) return `https://financialmodelingprep.com/image-stock/${encodeURIComponent(sym)}.png`;
+  if(type==="stock"&&!isVnIndex(sym)) return `https://cdn.simplize.vn/simplizevn/logo/${encodeURIComponent(sym)}.jpeg`;
+  return "";
+}
+function logoHTML(type,sym,img,cls="logo"){
+  const u=logoURL(type,sym,img), bg=TYPES[type]?.color||"var(--raised)", txt=initials(String(sym).replace(/^\^/,""));
+  const badge=`<span class="${cls}" style="background:${bg}">${esc(txt)}</span>`;
+  if(!u) return badge;
+  const pad=type==="stock"||type==="us"?" pad":"";
+  return `<img class="${cls}${pad}" src="${esc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML=this.dataset.fb" data-fb="${esc(badge)}">`;
+}
 function mkRowsOf(type){ const d=type==="crypto"?M.crypto:type==="us"?M.us:type==="stock"?M.stock:null; return (d&&d.rows)||[]; }
 function findAssetInfo(type,sym){
   const r=mkRowsOf(type).find(x=>String(x.sym).toUpperCase()===sym);
@@ -821,7 +839,7 @@ function assetSheet(k,info){
   const fmtP=v=>unitPrice({price:v,ccy:pccy});
   assetPage.innerHTML=`<div class="wrap">
     <header class="head"><button class="iconbtn" id="ap_back" aria-label="Quay lại"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
-      <span class="logo" style="background:${TYPES[r.type].color}">${esc(initials(r.symbol))}</span>
+      ${logoHTML(r.type,r.symbol)}
       <div style="min-width:0"><div style="font-weight:800;font-size:20px">${esc(String(r.symbol).replace(/^\^/,""))}</div><div class="mut" style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.name||TYPES[r.type].label)}</div></div></header>
     <section><div class="total" id="ap_price">${r.type==="cash"?esc(money(r.value)):esc(fmtP(r.p.price))}</div>
       <div class="pl" id="ap_chg"></div></section>
@@ -1185,7 +1203,7 @@ function renderMarket(){
   const rows=data.rows.filter(r=>!q||r.sym.includes(q)||String(r.name).toUpperCase().includes(q));
   el.innerHTML=rows.map((r,i)=>{ const usd=M.seg==="crypto";
     const price=marketPriceText(r);
-    const logo=r.img?`<img class="logo" src="${esc(r.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'logo',textContent:'${esc(initials(r.sym))}'}))">`:`<span class="logo" style="background:${TYPES[M.seg==="crypto"?"crypto":M.seg].color}">${esc(initials(r.sym))}</span>`;
+    const logo=logoHTML(M.seg==="crypto"?"crypto":M.seg,r.sym,r.img); if(M.seg==="crypto"&&r.img) rememberLogo(String(r.sym).toUpperCase(),r.img);
     const ch=Number(r.ch)||0;
     return `<button class="mrow" data-mi="${data.rows.indexOf(r)}"><span class="rk mut">${usd?esc(r.rank||i+1):(r.index?"":esc(i))}</span>
       <span class="asset">${logo}<span style="min-width:0"><span class="nm">${esc(r.sym.replace(/^\^/,""))}${heldSet.has(r.sym)?' <span class="tag">giữ</span>':""}</span><span class="sub">${usd?(r.mcap?esc(bigUSD(r.mcap)):esc(r.name)):esc(r.name)}</span></span></span>
