@@ -638,12 +638,13 @@ function unitWord(type){ return type==="crypto"?"mỗi đồng coin":(type==="st
 const LOGO_MEM=(()=>{ try{ return JSON.parse(localStorage.getItem("sts.logos")||"{}"); }catch(e){ return {}; } })();
 const NAME_MEM=(()=>{ try{ return JSON.parse(localStorage.getItem("sts.names")||"{}"); }catch(e){ return {}; } })();
 function rememberName(sym,name){ if(!name||NAME_MEM[sym]===name) return; NAME_MEM[sym]=name; try{ localStorage.setItem("sts.names",JSON.stringify(NAME_MEM)); }catch(e){} }
-function assetName(type,sym,given){ sym=String(sym).toUpperCase(); if(given&&given.toUpperCase()!==sym) return given; if(type==="crypto"||type==="us"){ const r=mkRowsOf(type).find(x=>String(x.sym).toUpperCase()===sym); if(r&&r.name&&!r.index&&!/nắm giữ/.test(r.name)) return r.name; return NAME_MEM[sym]||""; } return ""; }
+function assetName(type,sym,given){ sym=String(sym).toUpperCase(); if(type==="crypto"){ const r=bestRow(type,sym); if(r&&r.name) return r.name; if(NAME_MEM[sym]) return NAME_MEM[sym]; }
+  if(given&&given.toUpperCase()!==sym) return given; if(type==="us"){ const r=bestRow(type,sym); if(r&&r.name&&!r.index&&!/nắm giữ/.test(r.name)) return r.name; return NAME_MEM[sym]||""; } return ""; }
 function rememberLogo(sym,img){ if(!img||LOGO_MEM[sym]===img) return; LOGO_MEM[sym]=img; try{ localStorage.setItem("sts.logos",JSON.stringify(LOGO_MEM)); }catch(e){} }
 function logoURL(type,sym,img){ const u=logoURL0(type,sym,img); return u&&typeof LOGO_BAD!=="undefined"&&LOGO_BAD.has(u)?"":u; }
 function logoURL0(type,sym,img){
   sym=String(sym||"").toUpperCase();
-  if(type==="crypto"){ const m=img||LOGO_MEM[sym]||((M.crypto&&M.crypto.rows||[]).find(r=>String(r.sym).toUpperCase()===sym)||{}).img; return m||`https://cdn.jsdelivr.net/gh/spothq/cryptocurrency-icons@master/128/color/${sym.toLowerCase()}.png`; }
+  if(type==="crypto"){ const m=img||(bestRow("crypto",sym)||{}).img||LOGO_MEM[sym]; return m||`https://cdn.jsdelivr.net/gh/spothq/cryptocurrency-icons@master/128/color/${sym.toLowerCase()}.png`; }
   if(type==="us"&&!sym.startsWith("^")) return `https://financialmodelingprep.com/image-stock/${encodeURIComponent(sym)}.png`;
   if(type==="stock"&&!isVnIndex(sym)) return `https://cdn.simplize.vn/simplizevn/logo/${encodeURIComponent(sym)}.jpeg`;
   return "";
@@ -666,8 +667,11 @@ new MutationObserver(ms=>{ for(const m of ms) for(const n of m.addedNodes){ if(n
   for(const im of imgs){ const k=im.getAttribute("src")+"|"+im.className, c=LOGO_EL.get(k); if(c&&c!==im&&c.complete&&c.naturalWidth&&!c.isConnected) im.replaceWith(c); } } }).observe(document.documentElement,{childList:true,subtree:true});
 function preloadLogos(){ const seen=new Set(); Object.values(S.txs).forEach(t=>{ const k=t.assetType+":"+String(t.symbol).toUpperCase(); if(seen.has(k)) return; seen.add(k); const u=logoURL(t.assetType,t.symbol); if(u){ const im=new Image(); im.referrerPolicy="no-referrer"; im.src=u; } }); }
 function mkRowsOf(type){ const d=type==="crypto"?M.crypto:type==="us"?M.us:type==="stock"?M.stock:null; return (d&&d.rows)||[]; }
+function bestRow(type,sym){ sym=String(sym||"").toUpperCase(); let b=null; for(const x of mkRowsOf(type)){ if(String(x.sym).toUpperCase()!==sym) continue; if(!b||(Number(x.mcap)||0)>(Number(b.mcap)||0)||(!(Number(b.mcap)>0)&&(x.rank||1e9)<(b.rank||1e9))) b=x; } return b; }
+function isBest(type,r){ return bestRow(type,r.sym)===r; }
+function bestCg(coins,sym){ const m=(coins||[]).filter(x=>String(x.symbol).toUpperCase()===sym); return m.sort((a,b)=>(a.market_cap_rank||1e9)-(b.market_cap_rank||1e9))[0]; }
 function findAssetInfo(type,sym){
-  const r=mkRowsOf(type).find(x=>String(x.sym).toUpperCase()===sym);
+  const r=bestRow(type,sym);
   const p=S.prices.symbols?.[sym];
   return {img:r?.img||"",name:(type==="crypto"||type==="us")?(r?.name||""):"",price:p?.price??r?.price??0,ccy:p?.ccy||(type==="stock"||type==="gold"||type==="other"?"VND":"USD")};
 }
@@ -843,7 +847,7 @@ async function priceHistory(type,sym,days){
       for(const host of ["https://data-api.binance.vision","https://api.binance.com"]){
         try{ const j=await getJSON(`${host}/api/v3/klines?symbol=${encodeURIComponent(sym)}USDT&interval=${iv}&limit=${lim}`); if(Array.isArray(j)&&j.length){ pts=j.map(k=>({t:k[6],v:Number(k[4])})); break; } }catch(e){}
       }
-      if(!pts){ try{ const s=await getJSON(`https://api.coingecko.com/api/v3/search?query=${encodeURIComponent(sym)}`); const c=(s.coins||[]).find(x=>String(x.symbol).toUpperCase()===sym);
+      if(!pts){ try{ const s=await getJSON(`https://api.coingecko.com/api/v3/search?query=${encodeURIComponent(sym)}`); const c=bestCg(s.coins,sym);
         if(c){ const j=await getJSON(`https://api.coingecko.com/api/v3/coins/${encodeURIComponent(c.id)}/market_chart?vs_currency=usd&days=${days||"max"}`); if(j&&j.prices&&j.prices.length) pts=j.prices.map(p=>({t:p[0],v:p[1]})); } }catch(e){} }
     }
   } else if(type==="stock"){
@@ -1208,7 +1212,7 @@ async function cryptoPrice(sym){
   for(const host of ["https://data-api.binance.vision","https://api.binance.com"]){
     try{ const j=await getJSON(`${host}/api/v3/ticker/24hr?symbol=${encodeURIComponent(sym)}USDT`); if(j&&Number(j.lastPrice)>0) return {price:Number(j.lastPrice),ccy:"USD",change24h:Math.round((Number(j.priceChangePercent)||0)*100)/100,src:"Binance"}; }catch(e){}
   }
-  try{ const s=await getJSON(`https://api.coingecko.com/api/v3/search?query=${encodeURIComponent(sym)}`); const c=(s.coins||[]).find(x=>String(x.symbol).toUpperCase()===sym);
+  try{ const s=await getJSON(`https://api.coingecko.com/api/v3/search?query=${encodeURIComponent(sym)}`); const c=bestCg(s.coins,sym);
     if(c){ const j=await getJSON(`https://api.coingecko.com/api/v3/simple/price?ids=${encodeURIComponent(c.id)}&vs_currencies=usd&include_24hr_change=true`); const v=j[c.id]; if(v&&v.usd>0) return {price:v.usd,ccy:"USD",change24h:Math.round((Number(v.usd_24h_change)||0)*100)/100,src:"CoinGecko"}; } }catch(e){}
   return null;
 }
@@ -1265,7 +1269,8 @@ function cgSearch(q){
       if(!M.crypto) M.crypto={at:Date.now(),rows:[]};
       const have=new Set(M.crypto.rows.map(r=>r.sym+"|"+r.name)); let added=false;
       j.sort((a,b)=>(a.market_cap_rank||1e9)-(b.market_cap_rank||1e9)).forEach(c=>{ const r={sym:String(c.symbol).toUpperCase(),name:c.name,img:/^https:\/\//.test(c.image||"")?c.image:"",rank:c.market_cap_rank,mcap:c.market_cap,price:c.current_price,ch:c.price_change_percentage_24h,sp:downsample(c.sparkline_in_7d&&c.sparkline_in_7d.price,48),x:true};
-        if(r.price>0&&!have.has(r.sym+"|"+r.name)){ M.crypto.rows.push(r); have.add(r.sym+"|"+r.name); added=true; if(r.img) rememberLogo(r.sym,r.img); rememberName(r.sym,r.name); } });
+        if(r.price>0&&!have.has(r.sym+"|"+r.name)){ M.crypto.rows.push(r); have.add(r.sym+"|"+r.name); added=true; } });
+      new Set(j.map(c=>String(c.symbol).toUpperCase())).forEach(sy=>{ const b=bestRow("crypto",sy); if(b){ if(b.img) rememberLogo(sy,b.img); rememberName(sy,b.name); } });
       return added;
     }catch(e){ cgSearched.delete(k); return false; }
   })();
@@ -1329,10 +1334,10 @@ function renderMarket(){
   if(!data){ el.innerHTML=`<div class="empty">${M.loading[M.seg]?"Đang tải…":navigator.onLine?"Không tải được dữ liệu, kéo xuống hoặc bấm ⟳ để thử lại.":"Cần có mạng để xem thị trường."}</div>`; return; }
   const q=M.q.trim().toUpperCase(); const heldSet=new Set(Object.values(S.txs).map(t=>String(t.symbol).toUpperCase()));
   let rows=data.rows.filter(r=>q?(r.sym.includes(q)||String(r.name).toUpperCase().includes(q)):!r.x);
-  if(q) rows=rows.slice().sort((a,b)=>(b.sym===q)-(a.sym===q)||(b.sym.startsWith(q))-(a.sym.startsWith(q))||(a.rank||1e9)-(b.rank||1e9));
+  if(q) rows=rows.slice().sort((a,b)=>(b.sym===q)-(a.sym===q)||(b.sym.startsWith(q))-(a.sym.startsWith(q))||(a.rank||1e9)-(b.rank||1e9)||(Number(b.mcap)||0)-(Number(a.mcap)||0));
   el.innerHTML=rows.map((r,i)=>{ const usd=M.seg==="crypto";
     const price=marketPriceText(r);
-    const logo=logoHTML(M.seg==="crypto"?"crypto":M.seg,r.sym,r.img); if(M.seg==="crypto"&&r.img) rememberLogo(String(r.sym).toUpperCase(),r.img); if(M.seg==="crypto"&&r.name) rememberName(String(r.sym).toUpperCase(),r.name);
+    const logo=logoHTML(M.seg==="crypto"?"crypto":M.seg,r.sym,r.img); if(M.seg==="crypto"&&isBest("crypto",r)){ if(r.img) rememberLogo(String(r.sym).toUpperCase(),r.img); if(r.name) rememberName(String(r.sym).toUpperCase(),r.name); }
     const ch=Number(r.ch)||0;
     return `<button class="mrow" data-mi="${data.rows.indexOf(r)}"><span class="rk mut">${usd?esc(r.rank||i+1):(r.index?"":esc(i))}</span>
       <span class="asset">${logo}<span style="min-width:0"><span class="nm">${esc(r.sym.replace(/^\^/,""))}${heldSet.has(r.sym)?' <span class="tag">giữ</span>':""}</span><span class="sub">${usd?(r.mcap?esc(bigUSD(r.mcap)):esc(r.name)):esc(r.name)}</span></span></span>
@@ -1451,7 +1456,7 @@ function purgeExamples(){
 }
 (function(){ const sv=ls.get("sts.local",null); if(validSnap(sv)) applySnap(sv); purgeExamples(); try{ preloadLogos(); }catch(e){} })();
 showView(S.viewTab);
-setTimeout(()=>{ const miss=[...new Set(Object.values(S.txs).filter(t=>t.assetType==="crypto").map(t=>String(t.symbol).toUpperCase()))].filter(x=>!assetName("crypto",x)); miss.forEach(x=>cgSearch(x).then(()=>render())); },3000);
+setTimeout(()=>{ const miss=[...new Set(Object.values(S.txs).filter(t=>t.assetType==="crypto").map(t=>String(t.symbol).toUpperCase()))].filter(x=>!(M.crypto&&M.crypto.rows||[]).some(r=>!r.x&&String(r.sym).toUpperCase()===x)); miss.forEach(x=>cgSearch(x).then(()=>render())); },3000);
 if(S.history?.v!==3||Date.now()-(S.history?.at||0)>6*36e5) scheduleRebuild(2500);
 liveStart();
 (async()=>{
