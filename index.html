@@ -320,6 +320,8 @@ html,body,button,a,input,label{touch-action:manipulation}
 .row .r{min-width:0;text-align:right}
 .row .r>div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:360px){.listhead,.row{grid-template-columns:minmax(0,1fr) 88px 104px!important}}
+
+.listhead .sort.fixed::after{display:none}
 </style>
 </head>
 <body>
@@ -376,7 +378,7 @@ html,body,button,a,input,label{touch-action:manipulation}
     <div id="allocBlock" hidden></div>
     <div id="pnlStats" hidden></div>
     <div>
-      <div class="listhead"><span>Tài sản</span><span>Giá</span><button class="sort" id="sortBtn">Giá trị nắm giữ</button></div>
+      <div class="listhead"><span>Tài sản</span><span id="midHead">Giá</span><button class="sort" id="sortBtn">Giá trị nắm giữ</button></div>
       <div class="rows" id="rows"></div>
     </div>
     <button class="newtx" id="newTx"><span>+</span>Giao dịch mới</button>
@@ -585,15 +587,17 @@ function renderPnlStats(c){
 
 const SORTS={value:"Giá trị nắm giữ",pnl:"Lãi / lỗ",ch:"Biến động 24h"};
 function renderRows(c){
-  $("sortBtn").textContent=SORTS[S.sort];
+  const pv=S.sub==="pnl"; $("sortBtn").textContent=pv?"Lãi / lỗ":SORTS[S.sort]; $("sortBtn").classList.toggle("fixed",pv); $("midHead").textContent=pv?"Giá vốn TB":"Giá";
   const el=$("rows");
   if(!c.rows.length){ el.innerHTML=`<div class="empty"><b>Danh mục này chưa có tài sản</b>Bấm "Giao dịch mới" để ghi lần mua đầu tiên, hoặc nhập số dư tiền mặt.</div>`; return; }
-  const rows=c.rows.slice().sort((a,b)=>S.sort==="pnl"?b.pnl-a.pnl:S.sort==="ch"?b.p.ch-a.p.ch:b.value-a.value);
+  const rows=c.rows.slice().sort((a,b)=>pv?(b.type!=="cash")-(a.type!=="cash")||b.pnl-a.pnl:S.sort==="pnl"?b.pnl-a.pnl:S.sort==="ch"?b.p.ch-a.p.ch:b.value-a.value);
   el.innerHTML=rows.map(r=>{
     const unit=r.type==="cash"?r.symbol:(TYPES[r.type].unit||r.symbol);
     const pctPnl=r.cost>0?r.pnl/r.cost*100:0;
     let mid;
-    if(r.type==="cash") mid=`<div class="big mut">—</div><div class="small mut">${esc(r.symbol===view()?"":dispPrice(fx(r.symbol),"VND"))}</div>`;
+    if(pv){ const avg=r.qty>0?r.cost/r.qty:0;
+      mid=r.type==="cash"?'<div class="big mut">—</div>':`<div class="big">${esc(avg>0?dispPrice(avg,"VND"):"—")}</div><div class="small mut">${esc(shortPrice(r.p))}</div>`; }
+    else if(r.type==="cash") mid=`<div class="big mut">—</div><div class="small mut">${esc(r.symbol===view()?"":dispPrice(fx(r.symbol),"VND"))}</div>`;
     else if(S.sort==="pnl") mid=`<div class="big">${esc(shortPrice(r.p))}</div><div class="small ${pctPnl>=0?"up":"down"}">${pctPnl>=0?"▲":"▼"} ${esc(pct(pctPnl))}</div>`;
     else mid=`<div class="big">${esc(shortPrice(r.p))}</div><div class="small ${r.p.ch>0?"up":r.p.ch<0?"down":"mut"}">${r.p.ch?(r.p.ch>0?"▲ ":"▼ ")+esc(pct(r.p.ch)):"—"}</div>`;
     const flags=(r.example?'<span class="tag">mẫu</span>':"")+(!r.p.known&&(r.type==="crypto"||r.type==="stock"||r.type==="us")?'<span class="tag warn">giá tay</span>':"");
@@ -601,7 +605,8 @@ function renderRows(c){
     return `<button class="row" data-k="${esc(key(r.type,r.symbol))}">
       <div class="asset">${logoHTML(r.type,r.symbol)}<div style="min-width:0"><div class="nm">${esc(r.symbol)}</div><div class="sub">${flags?flags.replace(/margin-left:6px/g,""):""}${esc(sub)}</div></div></div>
       <div class="r">${mid}</div>
-      <div class="r"><div class="big mask">${esc(money(r.value))}</div><div class="small mut mask">${esc(qtyShort(r.qty))} ${esc(unit)}</div></div>
+      ${pv&&r.type!=="cash"?`<div class="r"><div class="big mask ${r.pnl>0?"up":r.pnl<0?"down":""}">${esc(money(r.pnl,{sign:true}))}</div><div class="small ${pctPnl>0?"up":pctPnl<0?"down":"mut"}">${pctPnl?(pctPnl>0?"▲ ":"▼ ")+esc(pct(pctPnl)):"—"}</div></div>`
+      :`<div class="r"><div class="big mask">${esc(money(r.value))}</div><div class="small mut mask">${esc(qtyShort(r.qty))} ${esc(unit)}</div></div>`}
     </button>`;}).join("");
 }
 
@@ -1437,7 +1442,7 @@ $("mkRows").onclick=e=>{const b=e.target.closest("[data-mi]"); if(!b) return; co
 document.querySelector(".mainTabs").onclick=e=>{const b=e.target.closest("[data-main]"); if(b){S.main=b.dataset.main; render();}};
 document.querySelector(".chips").onclick=e=>{const b=e.target.closest("[data-sub]"); if(b){S.sub=b.dataset.sub; render();}};
 $("range").onclick=e=>{const b=e.target.closest("[data-r]"); if(b){S.range=Number(b.dataset.r); ls.set("sts.range",S.range); render();}};
-$("sortBtn").onclick=()=>{const k=Object.keys(SORTS); S.sort=k[(k.indexOf(S.sort)+1)%k.length]; render();};
+$("sortBtn").onclick=()=>{ if(S.sub==="pnl") return;const k=Object.keys(SORTS); S.sort=k[(k.indexOf(S.sort)+1)%k.length]; render();};
 $("rows").onclick=e=>{ const b=e.target.closest("[data-k]"); if(b) assetSheet(b.dataset.k);};
 $("txList").onclick=e=>{const b=e.target.closest("[data-tx]"); if(b&&S.txs[b.dataset.tx]) txForm(S.txs[b.dataset.tx]);};
 
