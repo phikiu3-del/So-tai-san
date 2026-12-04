@@ -681,7 +681,7 @@ function pickAsset(type0,done){
     const s=q("px_q").value.trim().toUpperCase();
     const held=[...new Set(Object.values(S.txs).filter(x=>x.assetType===type).map(x=>String(x.symbol).toUpperCase()))];
     let items=held.map(sym=>({sym,name:findAssetInfo(type,sym).name||"Đang nắm giữ",img:findAssetInfo(type,sym).img,price:findAssetInfo(type,sym).price,held:true}));
-    const extra=type==="gold"?GOLD_SUG.map(([sym,name])=>({sym,name})):type==="cash"?[{sym:"VND",name:"Việt Nam đồng"},{sym:"USD",name:"Đô la Mỹ"}]:mkRowsOf(type).filter(r=>!r.index).map(r=>({sym:String(r.sym).toUpperCase(),name:r.name,img:r.img,price:r.price}));
+    const extra=type==="gold"?GOLD_SUG.map(([sym,name])=>({sym,name})):type==="cash"?[{sym:"VND",name:"Việt Nam đồng"},{sym:"USD",name:"Đô la Mỹ"}]:mkRowsOf(type).filter(r=>!r.index&&(!r.x||s)).map(r=>({sym:String(r.sym).toUpperCase(),name:r.name,img:r.img,price:r.price}));
     extra.forEach(e=>{ if(!items.find(i=>i.sym===e.sym)) items.push(e); });
     if(s) items=items.filter(i=>i.sym.includes(s)||String(i.name||"").toUpperCase().includes(s));
     items=items.slice(0,60);
@@ -692,7 +692,7 @@ function pickAsset(type0,done){
       `<div class="empty">Nhập mã để thêm</div>`;
   }
   q("px_type").onclick=e=>{ const b=e.target.closest("button"); if(!b) return; type=b.dataset.t; list(); ensure(); };
-  q("px_q").oninput=list;
+  let pxT=null; q("px_q").oninput=()=>{ list(); clearTimeout(pxT); const v=q("px_q").value.trim(); if(type==="crypto"&&v.length>=2) pxT=setTimeout(()=>cgSearch(v).then(a=>{ if(a&&txPage&&txPage.contains(q("px_list"))) list(); }),450); };
   q("px_list").onclick=e=>{ const b=e.target.closest("[data-sym]"); if(!b) return; const sym=b.dataset.sym.toUpperCase(); const info=findAssetInfo(type,sym);
     if(!info.name){ const it=GOLD_SUG.find(g=>g[0]===sym); if(it&&type==="gold") info.name=it[1]; }
     closeTxPage(); done(type,sym,info); };
@@ -1236,6 +1236,27 @@ function spark(vals,w=92,h=34){
   return `<svg class="spk" viewBox="0 0 ${w} ${h}" aria-hidden="true"><path d="${d}" fill="none" stroke="${col}" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
 }
 function bigUSD(x){ return fmtIn(x*fx("USD")/fx(view()),view(),{compact:true}); }
+/* search any coin on CoinGecko, not only the top 100 */
+const cgSearched=new Map();
+function cgSearch(q){
+  q=String(q||"").trim(); if(q.length<2||!navigator.onLine) return Promise.resolve(false);
+  const k=q.toLowerCase(); if(cgSearched.has(k)) return cgSearched.get(k);
+  const pr=(async()=>{
+    try{
+      const s=await getJSON("https://api.coingecko.com/api/v3/search?query="+encodeURIComponent(q),10000);
+      const ids=(s.coins||[]).slice(0,10).map(c=>c.id).filter(Boolean); if(!ids.length) return false;
+      const j=await getJSON("https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids="+encodeURIComponent(ids.join(","))+"&sparkline=true&price_change_percentage=24h",12000);
+      if(!Array.isArray(j)||!j.length) return false;
+      if(!M.crypto) M.crypto={at:Date.now(),rows:[]};
+      const have=new Set(M.crypto.rows.map(r=>r.sym+"|"+r.name)); let added=false;
+      j.sort((a,b)=>(a.market_cap_rank||1e9)-(b.market_cap_rank||1e9)).forEach(c=>{ const r={sym:String(c.symbol).toUpperCase(),name:c.name,img:/^https:\/\//.test(c.image||"")?c.image:"",rank:c.market_cap_rank,mcap:c.market_cap,price:c.current_price,ch:c.price_change_percentage_24h,sp:downsample(c.sparkline_in_7d&&c.sparkline_in_7d.price,48),x:true};
+        if(r.price>0&&!have.has(r.sym+"|"+r.name)){ M.crypto.rows.push(r); have.add(r.sym+"|"+r.name); added=true; if(r.img) rememberLogo(r.sym,r.img); } });
+      return added;
+    }catch(e){ cgSearched.delete(k); return false; }
+  })();
+  cgSearched.set(k,pr); return pr;
+}
+let mkSearchT=null;
 async function loadCrypto(force){
   if(M.loading.crypto||(!force&&M.crypto&&Date.now()-M.crypto.at<3*60e3)) return; M.loading.crypto=true; renderMarket();
   try{
@@ -1292,7 +1313,8 @@ function renderMarket(){
   $("mkFoot").textContent=data&&data.at?`Cập nhật ${new Date(data.at).toLocaleTimeString("vi-VN",{hour:"2-digit",minute:"2-digit"})} · Nguồn: ${segSrc}`:"";
   if(!data){ el.innerHTML=`<div class="empty">${M.loading[M.seg]?"Đang tải…":navigator.onLine?"Không tải được dữ liệu, kéo xuống hoặc bấm ⟳ để thử lại.":"Cần có mạng để xem thị trường."}</div>`; return; }
   const q=M.q.trim().toUpperCase(); const heldSet=new Set(Object.values(S.txs).map(t=>String(t.symbol).toUpperCase()));
-  const rows=data.rows.filter(r=>!q||r.sym.includes(q)||String(r.name).toUpperCase().includes(q));
+  let rows=data.rows.filter(r=>q?(r.sym.includes(q)||String(r.name).toUpperCase().includes(q)):!r.x);
+  if(q) rows=rows.slice().sort((a,b)=>(b.sym===q)-(a.sym===q)||(b.sym.startsWith(q))-(a.sym.startsWith(q))||(a.rank||1e9)-(b.rank||1e9));
   el.innerHTML=rows.map((r,i)=>{ const usd=M.seg==="crypto";
     const price=marketPriceText(r);
     const logo=logoHTML(M.seg==="crypto"?"crypto":M.seg,r.sym,r.img); if(M.seg==="crypto"&&r.img) rememberLogo(String(r.sym).toUpperCase(),r.img);
@@ -1388,7 +1410,7 @@ function fixBottomGap(){ try{ const sa=navigator.standalone||matchMedia("(displa
 fixBottomGap(); addEventListener("resize",fixBottomGap); addEventListener("orientationchange",()=>setTimeout(fixBottomGap,300)); document.addEventListener("visibilitychange",fixBottomGap);
 document.querySelector(".bnav").onclick=e=>{const b=e.target.closest("[data-nav]"); if(b) showView(b.dataset.nav);};
 document.querySelector("#market .mainTabs").onclick=e=>{const b=e.target.closest("[data-mseg]"); if(!b) return; M.seg=b.dataset.mseg; ls.set("sts.mseg",M.seg); renderMarket(); loadSeg(); liveConnect();};
-$("mkSearch").oninput=e=>{M.q=e.target.value; renderMarket();};
+$("mkSearch").oninput=e=>{M.q=e.target.value; renderMarket(); clearTimeout(mkSearchT); if(M.seg==="crypto"&&M.q.trim().length>=2){ const q=M.q; mkSearchT=setTimeout(()=>cgSearch(q).then(a=>{ if(a&&M.q===q) renderMarket(); }),450); } };
 $("mkRefresh").onclick=()=>loadSeg(true);
 $("mkRows").onclick=e=>{const b=e.target.closest("[data-mi]"); if(!b) return; const r=M[M.seg].rows[+b.dataset.mi]; if(!r||r.index) return;
   assetSheet(key(M.seg,r.sym),{type:M.seg,symbol:r.sym,name:M.seg==="stock"?"":r.name,price:r.price,ccy:M.seg==="stock"?"VND":"USD",ch:Number(r.ch)||0});};
