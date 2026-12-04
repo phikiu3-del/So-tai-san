@@ -304,12 +304,15 @@ img.logo.pad{background:#fff;object-fit:contain;padding:3px}
 .seg3.mini button{padding:6px 12px;font-size:13px}
 
 /* iOS home-screen app: keep the tab bar flush with the screen bottom */
-.bnav{bottom:calc(-1 * var(--bgap,0px))}
-.bnav::after{content:"";position:absolute;left:0;right:0;top:100%;height:240px;background:inherit;pointer-events:none}
-.bnav{padding-top:8px;padding-bottom:calc(8px + max(env(safe-area-inset-bottom,0px),var(--bgap,0px)))}
-.bnav button{min-height:50px;justify-content:center;gap:4px;font-size:12px}
+.bnav{bottom:0;padding-top:6px;padding-bottom:max(6px,env(safe-area-inset-bottom,0px))}
+.bnav button{min-height:46px;justify-content:center;gap:3px;font-size:12px}
+/* iOS home-screen app whose viewport stops above the home indicator: the strip below is the page canvas, so paint it like the bar and drop the inner safe-area padding */
+html.navgap{background:color-mix(in srgb,var(--surface) 92%,var(--bg))}
+html.navgap body{min-height:100vh;background:var(--bg)}
+html.navgap .bnav{padding-bottom:4px}
 .bnav button svg{width:25px;height:25px}
-.wrap{padding-bottom:calc(96px + max(env(safe-area-inset-bottom,0px),var(--bgap,0px)))}
+.wrap{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+html.navgap .wrap{padding-bottom:84px}
 /* iOS zooms into inputs under 16px; keep them at 16px so tapping search never zooms */
 input,select,textarea,.inp{font-size:16px!important}
 html,body{overflow-x:hidden;-webkit-text-size-adjust:100%;text-size-adjust:100%}
@@ -1431,7 +1434,9 @@ $("eyeBtn").onclick=()=>{S.masked=!S.masked; ls.set("sts.mask",S.masked); render
 $("plusBtn").onclick=()=>txForm(null); $("newTx").onclick=()=>txForm(null); $("newTx2").onclick=()=>txForm(null);
 $("clearExamples").onclick=e=>clearExamples(e.currentTarget);
 $("setBtn").onclick=settingsSheet;
-function fixBottomGap(){ try{ const sa=navigator.standalone||matchMedia("(display-mode: standalone)").matches; const portrait=innerHeight>innerWidth; const g=sa&&portrait?Math.round(Math.max(screen.height,screen.width)-innerHeight):0; document.documentElement.style.setProperty("--bgap",(g>0&&g<160?g:0)+"px"); }catch(e){} }
+function fixBottomGap(){ try{ const sa=navigator.standalone||matchMedia("(display-mode: standalone)").matches; const portrait=innerHeight>innerWidth;
+  const nav=document.querySelector(".bnav"); const vh=Math.min(innerHeight,document.documentElement.clientHeight||innerHeight,(window.visualViewport&&visualViewport.height)||innerHeight,nav?nav.getBoundingClientRect().bottom:innerHeight);
+  const g=sa&&portrait?Math.round(Math.max(screen.height,screen.width)-vh):0; document.documentElement.classList.toggle("navgap",g>=12&&g<160); }catch(e){} }
 fixBottomGap(); addEventListener("resize",fixBottomGap); addEventListener("orientationchange",()=>setTimeout(fixBottomGap,300)); document.addEventListener("visibilitychange",fixBottomGap);
 document.querySelector(".bnav").onclick=e=>{const b=e.target.closest("[data-nav]"); if(b) showView(b.dataset.nav);};
 document.querySelector("#market .mainTabs").onclick=e=>{const b=e.target.closest("[data-mseg]"); if(!b) return; M.seg=b.dataset.mseg; ls.set("sts.mseg",M.seg); renderMarket(); loadSeg(); liveConnect();};
