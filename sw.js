@@ -1,4 +1,4 @@
-const CACHE='sotaisan-v23';
+const CACHE='sotaisan-v24';
 const IMG='sts-logos';
 const LOGO_HOST=/(^|\.)(cdn\.jsdelivr\.net|financialmodelingprep\.com|cdn\.simplize\.vn|coingecko\.com)$/;
 const ASSETS=['./','index.html','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png'];

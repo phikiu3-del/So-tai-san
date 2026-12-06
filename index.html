@@ -303,16 +303,35 @@ img.logo.pad{background:#fff;object-fit:contain;padding:3px}
 .seg3.mini{display:inline-grid;grid-template-columns:repeat(3,auto);padding:2px}
 .seg3.mini button{padding:6px 12px;font-size:13px}
 
-/* iOS home-screen app: keep the tab bar flush with the screen bottom */
-.bnav{bottom:0;padding-top:6px;padding-bottom:max(6px,env(safe-area-inset-bottom,0px))}
-.bnav button{min-height:46px;justify-content:center;gap:3px;font-size:12px}
-/* iOS home-screen app whose viewport stops above the home indicator: the strip below is the page canvas, so paint it like the bar and drop the inner safe-area padding */
-html.navgap{background:color-mix(in srgb,var(--surface) 92%,var(--bg))}
+/* iOS-style floating tab bar (iOS 26 "liquid glass" pill): frosted translucent capsule, SF system font, hairline edge, system-blue tint */
+:root{--ios-blue:#0A84FF;--ios-gray:#98989F;--ios-glass:rgba(37,41,58,.62);--ios-edge:rgba(255,255,255,.14);--ios-sel:rgba(255,255,255,.10);--f-ios:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",system-ui,sans-serif}
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]){--ios-blue:#007AFF;--ios-gray:#8E8E93;--ios-glass:rgba(255,255,255,.72);--ios-edge:rgba(0,0,0,.08);--ios-sel:rgba(0,0,0,.06)}}
+:root[data-theme="light"]{--ios-blue:#007AFF;--ios-gray:#8E8E93;--ios-glass:rgba(255,255,255,.72);--ios-edge:rgba(0,0,0,.08);--ios-sel:rgba(0,0,0,.06)}
+.bnav{--pad:4px;left:max(24px,env(safe-area-inset-left,0px));right:max(24px,env(safe-area-inset-right,0px));bottom:max(12px,calc(env(safe-area-inset-bottom,0px) - 6px));max-width:420px;margin:0 auto;height:62px;padding:var(--pad);border:0;border-radius:999px;
+  background:var(--ios-glass);backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);
+  box-shadow:inset 0 0 0 .5px var(--ios-edge),inset 0 1px 0 rgba(255,255,255,.08),0 10px 30px rgba(0,0,0,.35),0 1px 3px rgba(0,0,0,.2);font-family:var(--f-ios);isolation:isolate}
+.bnav{--n:2;--i:0;grid-template-columns:repeat(var(--n),1fr)}
+.bnav:has(> :nth-child(3)){--n:3}
+.bnav:has(> :nth-child(2)[aria-current="true"]){--i:1}
+.bnav:has(> :nth-child(3)[aria-current="true"]){--i:2}
+.bnav::before{content:"";position:absolute;z-index:-1;top:var(--pad);bottom:var(--pad);left:var(--pad);width:calc((100% - 2*var(--pad))/var(--n));transform:translateX(calc(var(--i)*100%));border-radius:999px;background:var(--ios-sel);transition:transform .35s cubic-bezier(.3,1.3,.5,1)}
+.bnav:not(:has([aria-current="true"]))::before{opacity:0}
+.bnav button{min-height:0;height:100%;justify-content:center;gap:2px;padding:0;border-radius:999px;font-family:var(--f-ios);font-size:10.5px;font-weight:600;letter-spacing:.01em;color:var(--ios-gray);-webkit-tap-highlight-color:transparent;transition:color .2s,transform .15s}
+.bnav button:active{transform:scale(.94)}
+.bnav button svg{width:24px;height:24px;stroke-width:1.9}
+.bnav button[aria-current="true"]{color:var(--ios-blue)}
+.bnav button[aria-current="true"] svg path:first-child{fill:color-mix(in srgb,currentColor 22%,transparent)}
+@supports not (backdrop-filter:blur(1px)){@supports not (-webkit-backdrop-filter:blur(1px)){.bnav{background:var(--surface)}}}
+/* the floating pill leaves the home-indicator strip as page background */
+html.navgap{background:var(--bg)}
 html.navgap body{min-height:100vh;background:var(--bg)}
-html.navgap .bnav{padding-bottom:4px}
-.bnav button svg{width:25px;height:25px}
-.wrap{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
-html.navgap .wrap{padding-bottom:84px}
+html.navgap .bnav{bottom:10px}
+.wrap{padding-bottom:calc(100px + env(safe-area-inset-bottom,0px))}
+html.navgap .wrap{padding-bottom:96px}
+.toast{bottom:calc(92px + env(safe-area-inset-bottom,0px))}
+/* "Giao dịch mới" bottom button: iOS tinted button so it never reads as an empty bar */
+.newtx{background:color-mix(in srgb,var(--ios-blue) 16%,transparent);color:var(--ios-blue);border-radius:14px;font-family:var(--f-ios);font-size:16px;font-weight:600}
+.newtx span{color:var(--ios-blue);font-weight:400}
 /* iOS zooms into inputs under 16px; keep them at 16px so tapping search never zooms */
 input,select,textarea,.inp{font-size:16px!important}
 html,body{overflow-x:hidden;-webkit-text-size-adjust:100%;text-size-adjust:100%}
