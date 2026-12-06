@@ -64,13 +64,19 @@ async function vnUniverse() {
   if (Object.keys(caps).length < 300) throw new Error("vn caps " + Object.keys(caps).length);
   return { at: Date.now(), src: "VNDirect", list: Object.keys(caps).sort((a, b) => caps[b] - caps[a]).slice(0, VN_TOP).map(s => ({ s, n: names[s], m: Math.round(caps[s]) })) };
 }
-const usName = n => { let s = String(n || "").trim(); for (let k = 0; k < 3; k++) s = s.replace(/\s+(Common Stock|Common Shares|Ordinary Shares|American Depositary Shares|American Depository Shares|Class [A-C]( Common Stock| Ordinary Shares| Capital Stock)?|Capital Stock|Registered Shares|New|ADS|ADR|each representing.*|\(.*\))\s*$/i, "").replace(/,?\s+(Inc\.?|Corporation|Corp\.?|Incorporated|Holdings?|Ltd\.?|Limited|plc|PLC|N\.V\.|S\.A\.|SE|AG|Co\.|Company|Group)\s*$/i, "").replace(/[,.]\s*$/, "").trim(); return s; };
+const NOT_COMMON = /Depositary Shares representing|Preferred|Notes due|\bZONES\b|Warrants?\b|\bUnits?\b|\bRights?\b|Debentures|Senior Notes|Trust Preferred/i;
+const usName = n => {
+  let s = String(n || "").replace(/\s+/g, " ").trim();
+  s = s.replace(/\s+(Common Stock|Common Shares|Ordinary Shares?|American Depositary|American Depository|Class [A-C]\b|Sponsored|Unsponsored|Sponosred|New York Registry|Registered|Subordinate|Limited Voting|Pfd\b|Capital Stock|ADS\b|ADR\b|each representing|\().*$/i, "");
+  for (let k = 0; k < 4; k++) s = s.replace(/,?\s+(Inc\.?|Corporation|Corp\.?|Incorporated|Holdings?|Holding N\.V\.|& Co\.?|and Company|Company|Co\.|Ltd\.?|Limited|plc|p\.l\.c\.?|N\.V\.|S\.A\.B\. de C\.V\.?|S\.A\.|SA|SE|AG|ASA|A\/S)\s*$/i, "").replace(/[,.&\s]+$/, "").trim();
+  return s;
+};
 async function usUniverse() {
   const r = await j("https://api.nasdaq.com/api/screener/stocks?tableonly=true&limit=10000&offset=0&download=true", 40000);
   const rows = (r.data && r.data.rows) || [];
   const seen = new Set(), list = [];
   rows.map(x => ({ s: String(x.symbol).trim().replace("/", "-"), n: usName(x.name), m: Number(x.marketCap) || 0 }))
-    .filter(x => /^[A-Z]{1,5}(-[A-Z])?$/.test(x.s) && x.m > 0 && !["GOOG", "BRK-A"].includes(x.s))
+    .filter((x, k) => /^[A-Z]{1,5}(-[A-Z])?$/.test(x.s) && x.m > 0 && !["GOOG", "BRK-A"].includes(x.s) && !NOT_COMMON.test(rows[k].name))
     .sort((a, b) => b.m - a.m).forEach(x => { if (list.length < US_TOP && !seen.has(x.n)) { seen.add(x.n); list.push({ ...x, m: Math.round(x.m) }); } });
   if (list.length < 150) throw new Error("us screener " + list.length);
   return { at: Date.now(), src: "Nasdaq", list };
