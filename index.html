@@ -360,7 +360,8 @@ html.navgap .wrap{padding-bottom:96px}
 .stTwo{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .stTwo .logo{width:26px;height:26px}
 .stDiv{display:flex;flex-direction:column;gap:7px}
-.stDiv .dr{display:grid;grid-template-columns:56px minmax(0,1fr) 84px;gap:8px;align-items:center;font-size:12.5px}
+.stDiv{gap:10px!important}.stDiv .dr{display:grid;grid-template-columns:26px 54px minmax(0,1fr) auto;gap:8px;align-items:center;font-size:13px}.stDiv .logo{width:26px;height:26px}
+.stDiv .tk.one{display:block;height:12px;background:var(--raised);border-radius:6px;overflow:hidden}.stDiv .tk.one i{display:block;height:100%;border-radius:6px}.stDiv .tk.one i.n{background:var(--down)}.stDiv .tk.one i.p{background:var(--up)}
 .stDiv .nm{font-weight:600;overflow:hidden;text-overflow:ellipsis}
 .stDiv .tk{display:grid;grid-template-columns:1fr 1fr;height:14px}
 .stDiv .neg{display:flex;justify-content:flex-end;border-right:1px solid var(--line)}.stDiv .pos{display:flex}
@@ -1568,15 +1569,15 @@ function svgLines(lines,o={}){ // lines:[{pts:[{t,v}],col,w,area,dash}]
 }
 function svgBars(items,o={}){ // items:[{label,v,v2?}] vertical, signed
   if(!items.length) return '<div class="hint">Chưa có dữ liệu.</div>';
-  const W=640,H=o.h||240,L=4,Rg=104,T=12,B=34; const vals=items.flatMap(i=>[i.v,-(i.v2||0),0]); let mx=Math.max(...vals), mn=Math.min(...vals); if(mx-mn<1e-9) mx=mn+1; const pad=(mx-mn)*0.08; mx+=pad; if(mn<0) mn-=pad;
-  const Y=v=>T+(1-(v-mn)/(mx-mn))*(H-T-B), bw=(W-L-Rg)/items.length; let s="";
-  for(let i=0;i<=3;i++){ const v=mn+(mx-mn)*i/3, y=Y(v).toFixed(1); s+=`<line x1="${L}" x2="${W-Rg}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${W-Rg+10}" y="${(+y+6).toFixed(1)}" font-size="17" fill="var(--muted)" class="${o.pctAxis?"":"mask"}">${esc(o.fmt(v))}</text>`; }
+  const W=640,H=o.h||240,L=4,Rg=124,T=12,B=34; const vals=items.flatMap(i=>[i.v,-(i.v2||0),0]); let mx=Math.max(...vals), mn=Math.min(...vals); if(mx-mn<1e-9) mx=mn+1; const pad=(mx-mn)*0.08; mx+=pad; if(mn<0) mn-=pad;
+  const Y=v=>T+(1-(v-mn)/(mx-mn))*(H-T-B), bw=(W-L-Rg)/items.length; let s="", ax="";
+  for(let i=0;i<=3;i++){ const v=mn+(mx-mn)*i/3, y=Y(v).toFixed(1); s+=`<line x1="${L}" x2="${W-Rg}" y1="${y}" y2="${y}" stroke="var(--line)"/>`; ax+=`<text x="${W-Rg+12}" y="${(+y+6).toFixed(1)}" font-size="17" fill="var(--muted)" class="${o.pctAxis?"":"mask"}">${esc(o.fmt(v))}</text>`; }
   const y0=Y(0);
-  items.forEach((it,i)=>{ const x=L+i*bw+bw*0.18, w=bw*0.64; const bar=(v,col)=>{ const y=Y(Math.max(v,0)), h=Math.abs(Y(v)-y0); return `<rect x="${x.toFixed(1)}" y="${(v>=0?y:y0).toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(h,1).toFixed(1)}" rx="${Math.min(5,w/3).toFixed(1)}" fill="${col}"/>`; };
+  items.forEach((it,i)=>{ const w=Math.min(bw*0.64,o.maxW||36), x=L+i*bw+(bw-w)/2; const bar=(v,col)=>{ const y=Y(Math.max(v,0)), h=Math.abs(Y(v)-y0); return `<rect x="${x.toFixed(1)}" y="${(v>=0?y:y0).toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(h,1).toFixed(1)}" rx="${Math.min(5,w/3).toFixed(1)}" fill="${col}"/>`; };
     s+=bar(it.v,o.col?o.col(it.v,0):it.v>=0?"var(--up)":"var(--down)"); if(it.v2) s+=bar(-it.v2,o.col?o.col(-it.v2,1):"var(--down)");
     if(items.length<=14||i%2===0) s+=`<text x="${(x+w/2).toFixed(1)}" y="${H-8}" font-size="16" fill="var(--muted)" text-anchor="middle">${esc(it.label)}</text>`; });
   s+=`<line x1="${L}" x2="${W-Rg}" y1="${y0.toFixed(1)}" y2="${y0.toFixed(1)}" stroke="var(--muted)" stroke-opacity=".5"/>`;
-  return `<svg viewBox="0 0 ${W} ${H}" role="img">${s}</svg>`;
+  return `<svg viewBox="0 0 ${W} ${H}" role="img">${s}${ax}</svg>`;
 }
 function donut(items,total,center){ const R=70,C=2*Math.PI*R; let off=0,s="";
   for(const it of items){ const len=it.v/total*C; s+=`<circle r="${R}" cx="90" cy="90" fill="none" stroke="${it.col}" stroke-width="22" stroke-dasharray="${Math.max(len-2,0.6).toFixed(2)} ${C.toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 90 90)"/>`; off+=len; }
@@ -1656,7 +1657,9 @@ function renderStats(c){
   // 10. P&L contribution by asset
   const pr=c.rows.filter(r=>r.type!=="cash").sort((a,b)=>b.pnl-a.pnl);
   if(pr.length){ const mx=Math.max(...pr.map(r=>Math.abs(r.pnl)))||1;
-    sec["Đóng góp lãi / lỗ theo tài sản"]=card("Đóng góp lãi / lỗ theo tài sản",`<div class="stDiv">${pr.slice(0,12).map(r=>`<div class="dr"><span class="nm">${esc(r.symbol)}</span><span class="tk"><span class="neg">${r.pnl<0?`<i style="width:${Math.abs(r.pnl)/mx*100}%"></i>`:""}</span><span class="pos">${r.pnl>0?`<i style="width:${r.pnl/mx*100}%"></i>`:""}</span></span><span class="v ${clsOf(r.pnl)} mask">${mS(r.pnl)}</span></div>`).join("")}</div>`,"Chỉ tính lãi chưa chốt của các tài sản đang giữ.");
+    const mixed=pr.some(r=>r.pnl>0)&&pr.some(r=>r.pnl<0), cr=mixed?pr:pr.slice().sort((a,b)=>Math.abs(b.pnl)-Math.abs(a.pnl));
+    const bar=r=>{ const w=(Math.abs(r.pnl)/mx*100).toFixed(1)+"%"; if(!mixed) return `<span class="tk one"><i class="${r.pnl<0?"n":"p"}" style="width:${w}"></i></span>`; return `<span class="tk"><span class="neg">${r.pnl<0?`<i style="width:${w}"></i>`:""}</span><span class="pos">${r.pnl>0?`<i style="width:${w}"></i>`:""}</span></span>`; };
+    sec["Đóng góp lãi / lỗ theo tài sản"]=card("Đóng góp lãi / lỗ theo tài sản",`<div class="stDiv">${cr.slice(0,12).map(r=>`<div class="dr">${logoHTML(r.type,r.symbol)}<span class="nm">${esc(r.symbol)}</span>${bar(r)}<span class="v ${clsOf(r.pnl)} mask">${mS(r.pnl)}</span></div>`).join("")}</div>`,"Chỉ tính lãi chưa chốt của các tài sản đang giữ.");
     const roiR=pr.filter(r=>r.cost>0).map(r=>({...r,roi:r.pnl/r.cost})).sort((a,b)=>b.roi-a.roi);
     const li=(r,v)=>`<div class="tr">${logoHTML(r.type,r.symbol)}<span class="nm">${esc(r.symbol)}<small>${esc(TYPES[r.type].label)}</small></span><span class="r"><b class="${clsOf(v)}">${pctS(v,1)}</b><small class="mask">${mS(r.pnl)}</small></span></div>`;
     const nb=Math.min(3,Math.ceil(roiR.length/2)), nw=Math.min(3,roiR.length-nb);
