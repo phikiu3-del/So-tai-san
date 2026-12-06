@@ -1421,17 +1421,17 @@ function renderMarket(){
   const q=M.q.trim().toUpperCase(); const heldSet=new Set(Object.values(S.txs).map(t=>String(t.symbol).toUpperCase()));
   let rows=data.rows.filter(r=>q?(r.sym.includes(q)||String(r.name).toUpperCase().includes(q)):!r.x);
   if(q) rows=rows.slice().sort((a,b)=>(b.sym===q)-(a.sym===q)||(b.sym.startsWith(q))-(a.sym.startsWith(q))||(a.rank||1e9)-(b.rank||1e9)||(Number(b.mcap)||0)-(Number(a.mcap)||0));
-  el.innerHTML=rows.map((r,i)=>{ const usd=M.seg==="crypto";
+  let nIdx=0; el.innerHTML=rows.map((r,i)=>{ const usd=M.seg==="crypto"; if(!usd&&!r.index) nIdx++;
     const price=marketPriceText(r);
     const logo=logoHTML(M.seg==="crypto"?"crypto":M.seg,r.sym,r.img); if(M.seg==="crypto"&&isBest("crypto",r)){ if(r.img) rememberLogo(String(r.sym).toUpperCase(),r.img); if(r.name) rememberName(String(r.sym).toUpperCase(),r.name); }
     const ch=Number(r.ch)||0;
-    return `<button class="mrow" data-mi="${data.rows.indexOf(r)}"><span class="rk mut">${usd?esc(r.rank||i+1):(r.index?"":esc(i))}</span>
+    return `<button class="mrow" data-mi="${data.rows.indexOf(r)}"><span class="rk mut">${usd?esc(r.rank||i+1):(r.index?"":esc(nIdx))}</span>
       <span class="asset">${logo}<span style="min-width:0"><span class="nm">${esc(r.sym.replace(/^\^/,""))}${heldSet.has(r.sym)?' <span class="tag">giữ</span>':""}</span><span class="sub">${usd?(r.mcap?esc(bigUSD(r.mcap)):esc(r.name)):esc(r.name)}</span></span></span>
       <span class="r big mp">${esc(price)}</span>
       <span class="r">${spark(r.sp,92,34,ch)}<span class="small mc ${ch>0?"up":ch<0?"down":"mut"}">${ch>0?"▲":ch<0?"▼":""} ${esc(pct(ch))}</span></span></button>`; }).join("")||'<div class="empty">Không tìm thấy mã nào.</div>';
 }
 function fxText(){ const f={...(S.prices.fxSrc||{}),USD:fx("USD")};
-  const nm={"Vietcombank":"Vietcombank bán ra","open.er-api":"tỷ giá trung tâm quốc tế"}[f.src]||"nhập tay";
+  const nm={"Vietcombank":"Vietcombank bán ra","open.er-api":"tỷ giá trung tâm quốc tế"}[f.src]||(f.src==="manual"?"nhập tay":"mặc định");
   return `Tỷ giá USD ${nf0.format(Math.round(f.USD))} ₫ (${nm}${f.at?", "+new Date(f.at).toLocaleString("vi-VN",{hour:"2-digit",minute:"2-digit",day:"2-digit",month:"2-digit"}):""})`; }
 function marketPriceText(r){ if(r.index) return r.price.toLocaleString(M.seg==="us"?"en-US":"vi-VN",{maximumFractionDigits:2}); if(M.seg==="stock") return nf0.format(Math.round(r.price))+" ₫"; if(M.seg==="us") return fmtIn(r.price,"USD",{price:true}); return dispPrice(r.price,"USD"); }
 function patchMarket(){ // update only price and % text so logos and rows are not rebuilt
