@@ -374,6 +374,11 @@ html.navgap .wrap{padding-bottom:96px}
 .hmC.e{background:color-mix(in srgb,var(--raised) 50%,transparent)}
 .hmC.yr{background:none;font-size:10.5px}
 @media (max-width:380px){.stGrid.three{grid-template-columns:1fr 1fr}.stAlloc{grid-template-columns:1fr}.stDonut{margin:0 auto}.stTwo{grid-template-columns:1fr}}
+.stHero{display:flex;flex-direction:column;gap:4px;margin-bottom:4px}
+.stHero .hv{font-family:var(--f-ios);font-size:34px;font-weight:800;letter-spacing:-.02em;line-height:1.1}
+.stHero .hl{font-size:14px;font-weight:600;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.stHero .pill{font-size:12px;padding:2px 7px;border-radius:999px;background:var(--raised)}
+.stHero .mut{font-weight:400;font-size:12.5px}
 /* iOS zooms into inputs under 16px; keep them at 16px so tapping search never zooms */
 input,select,textarea,.inp{font-size:16px!important}
 html,body{overflow-x:hidden;-webkit-text-size-adjust:100%;text-size-adjust:100%}
@@ -1587,21 +1592,21 @@ function renderStats(c){
   const d=statSeries(c,S.srange), P=perf(d), dAll=S.srange?statSeries(c,0):d, PA=S.srange?perf(dAll):P;
   const roi=c.bought>0?c.total/c.bought:0; const first=Math.min(...txs.map(txTime)); const held=Math.max(1,Math.round((Date.now()-first)/864e5));
   const rows=c.rows.slice().sort((a,b)=>b.value-a.value);
-  let h="";
+  let h=""; const sec={};
   // 1. overview KPIs
-  h+=card("Tổng quan",`<div class="stGrid">
-    ${kpi("Giá trị hiện tại",mC(c.value))}
-    ${kpi("Tổng lãi / lỗ",mS(c.total),clsOf(c.total),`<span class="${clsOf(roi)}">${pctS(roi)}</span> trên vốn đã bỏ`)}
+  const ann=P.cagr!=null?[P.cagr,"Lợi nhuận năm hóa"]:[P.twr,"Lợi nhuận (TWR)"];
+  sec["Tổng quan"]=card("Tổng quan",`<div class="stHero"><div class="hv mask">${mC(c.value)}</div>
+    <div class="hl"><span class="${clsOf(c.total)} mask">${mS(c.total)}</span> <span class="pill ${clsOf(roi)}">${pctS(roi)}</span> <span class="mut">tổng lãi / lỗ</span></div>
+    <div class="hl"><span class="${clsOf(c.ch24)} mask">${mS(c.ch24)}</span> <span class="pill ${clsOf(c.ch24)}">${c.v24>0?pctS(c.ch24/c.v24):"—"}</span> <span class="mut">24 giờ qua</span></div></div>
+    <div class="stGrid">
     ${kpi("Vốn đã bỏ vào",mC(c.bought))}
-    ${kpi("Vốn đang nằm",mC(c.cost))}
+    ${kpi(ann[1],pctS(ann[0]),clsOf(ann[0]),S.srange?"trong khung đã chọn":"",false)}
     ${kpi("Lãi chưa chốt",mS(c.unreal),clsOf(c.unreal),c.cost>0?`<span class="${clsOf(c.unreal)}">${pctS(c.unreal/c.cost)}</span>`:"")}
     ${kpi("Lãi đã chốt",mS(c.realized),clsOf(c.realized))}
-    ${kpi("Biến động 24h",mS(c.ch24),clsOf(c.ch24),c.v24>0?`<span class="${clsOf(c.ch24)}">${pctS(c.ch24/c.v24)}</span>`:"")}
-    ${kpi("Thời gian đầu tư",held.toLocaleString("vi-VN")+" ngày","",`từ ${esc(dShort(first))}`,false)}
   </div>`);
   // 2. performance metrics
   const f=(x,d=2)=>x==null?"—":x.toLocaleString("vi-VN",{minimumFractionDigits:d,maximumFractionDigits:d});
-  h+=card("Chỉ số hiệu suất",`<div class="stGrid three">
+  sec["Chỉ số hiệu suất"]=card("Chỉ số hiệu suất",`<div class="stGrid three">
     ${kpi("Lợi nhuận (TWR)",pctS(P.twr),clsOf(P.twr),"loại trừ tiền nạp/rút",false)}
     ${kpi("Lợi nhuận năm hóa",P.cagr==null?"—":pctS(P.cagr),clsOf(P.cagr||0),"CAGR",false)}
     ${kpi("Độ biến động",P.n>2?pctS(P.vol).replace("+",""):"—","","năm hóa",false)}
@@ -1616,11 +1621,11 @@ function renderStats(c){
     ${kpi("Lãi/lỗ ngày TB",P.n?mS(P.r.reduce((s,x)=>s+x.pl,0)/P.n):"—","","")}
   </div>`,"TWR (time-weighted return) đo hiệu quả đầu tư, không bị ảnh hưởng bởi việc nạp thêm hay rút tiền. Tính theo dữ liệu từng ngày trong khung đã chọn.");
   // 3. value vs invested
-  h+=card("Giá trị và vốn",`<div class="stLeg"><span><i style="background:var(--ios-blue,#0A84FF)"></i>Giá trị</span><span><i style="background:var(--muted)"></i>Vốn ròng</span></div>`+svgLines([{pts:d.map(p=>({t:p.t,v:p.v})),col:"var(--ios-blue,#0A84FF)",area:true},{pts:d.map(p=>({t:p.t,v:p.c})),col:"var(--muted)",w:2,dash:true}],{fmt:v=>money(v,{compact:true}),id:"v"}));
+  sec["Giá trị và vốn"]=card("Giá trị và vốn",`<div class="stLeg"><span><i style="background:var(--ios-blue,#0A84FF)"></i>Giá trị</span><span><i style="background:var(--muted)"></i>Vốn ròng</span></div>`+svgLines([{pts:d.map(p=>({t:p.t,v:p.v})),col:"var(--ios-blue,#0A84FF)",area:true},{pts:d.map(p=>({t:p.t,v:p.c})),col:"var(--muted)",w:2,dash:true}],{fmt:v=>money(v,{compact:true}),id:"v"}));
   // 4. cumulative return % (TWR index)
-  h+=card("Lợi nhuận tích lũy (%)",svgLines([{pts:P.ix.map(p=>({t:p.t,v:p.v-1})),col:P.twr>=0?"var(--up)":"var(--down)",area:true}],{fmt:v=>pctS(v,1),zero:true,pctAxis:true,id:"r"}));
+  sec["Lợi nhuận tích lũy (%)"]=card("Lợi nhuận tích lũy (%)",svgLines([{pts:P.ix.map(p=>({t:p.t,v:p.v-1})),col:P.twr>=0?"var(--up)":"var(--down)",area:true}],{fmt:v=>pctS(v,1),zero:true,pctAxis:true,id:"r"}));
   // 5. drawdown
-  h+=card("Mức sụt giảm từ đỉnh",svgLines([{pts:P.dd,col:"var(--down)",area:true,flip:true}],{fmt:v=>pctS(v,1),zero:true,top0:true,pctAxis:true,mark:P.mddT?{t:P.mddT,v:P.mdd}:null,id:"d",h:220}),"Cho biết danh mục từng rơi bao nhiêu % so với mức cao nhất trước đó.");
+  sec["Mức sụt giảm từ đỉnh"]=card("Mức sụt giảm từ đỉnh",svgLines([{pts:P.dd,col:"var(--down)",area:true,flip:true}],{fmt:v=>pctS(v,1),zero:true,top0:true,pctAxis:true,mark:P.mddT?{t:P.mddT,v:P.mdd}:null,id:"d",h:220}),"Cho biết danh mục từng rơi bao nhiêu % so với mức cao nhất trước đó.");
   // 6. monthly returns heatmap (all history)
   const mr=new Map(), mpl=new Map(); for(const x of PA.r){ const k=ymKey(x.t); mr.set(k,(mr.get(k)??1)*(1+x.r)); mpl.set(k,(mpl.get(k)||0)+x.pl); }
   const years=[...new Set([...mr.keys()].map(k=>k.slice(0,4)))].sort().reverse();
@@ -1628,46 +1633,47 @@ function renderStats(c){
     for(const y of years){ let yr=1; hm+=`<span class="hmY">${y}</span>`; for(let m=1;m<=12;m++){ const k=y+"-"+String(m).padStart(2,"0"); if(!mr.has(k)){ hm+='<span class="hmC e"></span>'; continue; } const v=mr.get(k)-1; yr*=1+v; const a=Math.min(1,Math.abs(v)/0.15)*0.75+0.15;
       hm+=`<span class="hmC" style="background:color-mix(in srgb,${v>=0?"var(--up)":"var(--down)"} ${Math.round(a*100)}%,transparent)">${Math.round(v*100)}</span>`; }
       hm+=`<span class="hmC yr ${clsOf(yr-1)}">${Math.round((yr-1)*100)}</span>`; }
-    h+=card("Lợi nhuận theo tháng (%)",hm+"</div>","Mỗi ô là % lợi nhuận của tháng đó (đã loại trừ tiền nạp/rút). Cột cuối là cả năm."); }
+    sec["Lợi nhuận theo tháng (%)"]=card("Lợi nhuận theo tháng (%)",hm+"</div>","Mỗi ô là % lợi nhuận của tháng đó (đã loại trừ tiền nạp/rút). Cột cuối là cả năm."); }
   // 7. monthly P&L money, last 12 months
   const lastM=[...mpl.keys()].sort().slice(-12);
-  if(lastM.length) h+=card("Lãi / lỗ theo tháng",svgBars(lastM.map(k=>({label:(+k.slice(5))+"/"+k.slice(2,4),v:mpl.get(k)})),{fmt:v=>money(v,{compact:true})}));
+  if(lastM.length) sec["Lãi / lỗ theo tháng"]=card("Lãi / lỗ theo tháng",svgBars(lastM.map(k=>({label:(+k.slice(5))+"/"+k.slice(2,4),v:mpl.get(k)})),{fmt:v=>money(v,{compact:true})}));
   // 8. cashflow per month from transactions
   const cf=new Map(); for(const t of txs){ if(t.assetType==="cash") continue; const k=(t.date||todayISO()).slice(0,7); const cc=t.ccy||"VND"; const amt=(Number(t.qty)||0)*(Number(t.price)||0)*fx(cc); const e=cf.get(k)||{b:0,s:0}; if(t.side==="sell") e.s+=amt; else e.b+=amt; cf.set(k,e); }
   const cfk=[...cf.keys()].sort().slice(-12);
   if(cfk.length){ const tb=cfk.reduce((s,k)=>s+cf.get(k).b,0), ts=cfk.reduce((s,k)=>s+cf.get(k).s,0);
-    h+=card("Dòng tiền mua / bán",`<div class="stLeg"><span><i style="background:var(--up)"></i>Mua vào <b class="mask">${mC(tb)}</b></span><span><i style="background:var(--down)"></i>Bán ra <b class="mask">${mC(ts)}</b></span></div>`+svgBars(cfk.map(k=>({label:(+k.slice(5))+"/"+k.slice(2,4),v:cf.get(k).b,v2:cf.get(k).s})),{fmt:v=>money(v,{compact:true}),col:(v,i)=>i?"var(--down)":"var(--up)"}),"12 tháng gần nhất có giao dịch, không tính tiền mặt."); }
+    sec["Dòng tiền mua / bán"]=card("Dòng tiền mua / bán",`<div class="stLeg"><span><i style="background:var(--up)"></i>Mua vào <b class="mask">${mC(tb)}</b></span><span><i style="background:var(--down)"></i>Bán ra <b class="mask">${mC(ts)}</b></span></div>`+svgBars(cfk.map(k=>({label:(+k.slice(5))+"/"+k.slice(2,4),v:cf.get(k).b,v2:cf.get(k).s})),{fmt:v=>money(v,{compact:true}),col:(v,i)=>i?"var(--down)":"var(--up)"}),"12 tháng gần nhất có giao dịch, không tính tiền mặt."); }
   // 9. allocation by class + concentration
   if(c.value>0){ const byT={}, costT={}; c.rows.forEach(r=>{byT[r.type]=(byT[r.type]||0)+r.value; costT[r.type]=(costT[r.type]||0)+r.cost;}); const tk=ORDER.filter(k=>byT[k]>0);
     const w=rows.map(r=>r.value/c.value), hhi=w.reduce((s,x)=>s+x*x,0), top1=w[0]||0, top3=w.slice(0,3).reduce((s,x)=>s+x,0);
     const lvl=hhi>0.5?["Rất tập trung","down"]:hhi>0.25?["Tập trung","down"]:hhi>0.15?["Vừa phải",""]:["Đa dạng","up"];
-    h+=card("Phân bổ theo loại tài sản",`<div class="stAlloc">${donut(tk.map(k=>({v:byT[k],col:TYPES[k].color})),c.value,[tk.length+" loại",money(c.value,{compact:true})])}
+    sec["Phân bổ theo loại tài sản"]=card("Phân bổ theo loại tài sản",`<div class="stAlloc">${donut(tk.map(k=>({v:byT[k],col:TYPES[k].color})),c.value,[tk.length+" loại",money(c.value,{compact:true})])}
       <div class="stTbl">${tk.map(k=>{const p=byT[k]-costT[k]; return `<div class="tr"><span class="sw" style="background:${TYPES[k].color}"></span><span class="nm">${esc(TYPES[k].label)}<small>${(byT[k]/c.value*100).toLocaleString("vi-VN",{maximumFractionDigits:1})}%</small></span><span class="r"><b class="mask">${mC(byT[k])}</b><small class="${clsOf(p)}">${costT[k]>0?pctS(p/costT[k],1):""}</small></span></div>`;}).join("")}</div></div>
       <div class="stGrid three" style="margin-top:12px">${kpi("Tài sản lớn nhất",Math.round(top1*100)+"%","",esc(rows[0]?.symbol||""),false)}${kpi("Top 3",Math.round(top3*100)+"%","","tỷ trọng",false)}${kpi("Mức tập trung",lvl[0],lvl[1],"HHI "+hhi.toLocaleString("vi-VN",{maximumFractionDigits:2}),false)}</div>`);
     // currency exposure
     const ccy={}; c.rows.forEach(r=>{ const k=String(r.p.ccy||r.ccy||"VND").toUpperCase().replace(/USDT|USDC/,"USD"); ccy[k]=(ccy[k]||0)+r.value; }); const ck=Object.keys(ccy).sort((a,b)=>ccy[b]-ccy[a]); const ccol={VND:"#E2B33A",USD:"#30D158",KRW:"#64D2FF"};
-    h+=card("Rủi ro tiền tệ",`<div class="bar" style="height:12px;border-radius:6px">${ck.map(k=>`<span style="width:${ccy[k]/c.value*100}%;background:${ccol[k]||"#BF5AF2"}"></span>`).join("")}</div><div class="stLeg" style="margin-top:10px">${ck.map(k=>`<span><i style="background:${ccol[k]||"#BF5AF2"}"></i>${esc(k)} ${(ccy[k]/c.value*100).toLocaleString("vi-VN",{maximumFractionDigits:1})}%</span>`).join("")}</div>`,"Phần tài sản định giá bằng USD sẽ lên xuống theo tỷ giá.");
+    sec["Rủi ro tiền tệ"]=card("Rủi ro tiền tệ",`<div class="bar" style="height:12px;border-radius:6px">${ck.map(k=>`<span style="width:${ccy[k]/c.value*100}%;background:${ccol[k]||"#BF5AF2"}"></span>`).join("")}</div><div class="stLeg" style="margin-top:10px">${ck.map(k=>`<span><i style="background:${ccol[k]||"#BF5AF2"}"></i>${esc(k)} ${(ccy[k]/c.value*100).toLocaleString("vi-VN",{maximumFractionDigits:1})}%</span>`).join("")}</div>`,"Phần tài sản định giá bằng USD sẽ lên xuống theo tỷ giá.");
   }
   // 10. P&L contribution by asset
   const pr=c.rows.filter(r=>r.type!=="cash").sort((a,b)=>b.pnl-a.pnl);
   if(pr.length){ const mx=Math.max(...pr.map(r=>Math.abs(r.pnl)))||1;
-    h+=card("Đóng góp lãi / lỗ theo tài sản",`<div class="stDiv">${pr.slice(0,12).map(r=>`<div class="dr"><span class="nm">${esc(r.symbol)}</span><span class="tk"><span class="neg">${r.pnl<0?`<i style="width:${Math.abs(r.pnl)/mx*100}%"></i>`:""}</span><span class="pos">${r.pnl>0?`<i style="width:${r.pnl/mx*100}%"></i>`:""}</span></span><span class="v ${clsOf(r.pnl)} mask">${mS(r.pnl)}</span></div>`).join("")}</div>`,"Chỉ tính lãi chưa chốt của các tài sản đang giữ.");
+    sec["Đóng góp lãi / lỗ theo tài sản"]=card("Đóng góp lãi / lỗ theo tài sản",`<div class="stDiv">${pr.slice(0,12).map(r=>`<div class="dr"><span class="nm">${esc(r.symbol)}</span><span class="tk"><span class="neg">${r.pnl<0?`<i style="width:${Math.abs(r.pnl)/mx*100}%"></i>`:""}</span><span class="pos">${r.pnl>0?`<i style="width:${r.pnl/mx*100}%"></i>`:""}</span></span><span class="v ${clsOf(r.pnl)} mask">${mS(r.pnl)}</span></div>`).join("")}</div>`,"Chỉ tính lãi chưa chốt của các tài sản đang giữ.");
     const roiR=pr.filter(r=>r.cost>0).map(r=>({...r,roi:r.pnl/r.cost})).sort((a,b)=>b.roi-a.roi);
     const li=(r,v)=>`<div class="tr">${logoHTML(r.type,r.symbol)}<span class="nm">${esc(r.symbol)}<small>${esc(TYPES[r.type].label)}</small></span><span class="r"><b class="${clsOf(v)}">${pctS(v,1)}</b><small class="mask">${mS(r.pnl)}</small></span></div>`;
     const nb=Math.min(3,Math.ceil(roiR.length/2)), nw=Math.min(3,roiR.length-nb);
-    if(roiR.length) h+=card("Hiệu quả từng tài sản",`<div class="stTwo"><div><div class="stSub">Tốt nhất</div><div class="stTbl">${roiR.slice(0,nb).map(r=>li(r,r.roi)).join("")}</div></div>${nw?`<div><div class="stSub">Kém nhất</div><div class="stTbl">${roiR.slice(-nw).reverse().map(r=>li(r,r.roi)).join("")}</div></div>`:""}</div>`,"Theo % lãi/lỗ trên giá vốn.");
+    if(roiR.length) sec["Hiệu quả từng tài sản"]=card("Hiệu quả từng tài sản",`<div class="stTwo"><div><div class="stSub">Tốt nhất</div><div class="stTbl">${roiR.slice(0,nb).map(r=>li(r,r.roi)).join("")}</div></div>${nw?`<div><div class="stSub">Kém nhất</div><div class="stTbl">${roiR.slice(-nw).reverse().map(r=>li(r,r.roi)).join("")}</div></div>`:""}</div>`,"Theo % lãi/lỗ trên giá vốn.");
     const ch=pr.filter(r=>r.p.ch).sort((a,b)=>b.p.ch-a.p.ch);
-    if(ch.length) h+=card("Biến động 24h",svgBars(ch.slice(0,12).map(r=>({label:r.symbol.slice(0,5),v:r.p.ch/100})),{fmt:v=>pctS(v,1),pctAxis:true,h:220}));
+    if(ch.length) sec["Biến động 24h"]=card("Biến động 24h",svgBars(ch.slice(0,12).map(r=>({label:r.symbol.slice(0,5),v:r.p.ch/100})),{fmt:v=>pctS(v,1),pctAxis:true,h:220}));
   }
   // 11. trading stats
   const buys=txs.filter(t=>t.side!=="sell"&&t.assetType!=="cash"), sells=txs.filter(t=>t.side==="sell"&&t.assetType!=="cash");
   const amt=t=>(Number(t.qty)||0)*(Number(t.price)||0)*fx(t.ccy||"VND"); const fees=txs.reduce((s,t)=>s+(Number(t.fee)||0)*fx(t.assetType==="cash"?t.symbol:(t.ccy||"VND")),0);
   const big=txs.filter(t=>t.assetType!=="cash").sort((a,b)=>amt(b)-amt(a))[0]; const syms=new Set(txs.map(t=>key(t.assetType,t.symbol)));
-  h+=card("Thống kê giao dịch",`<div class="stGrid three">
+  sec["Thống kê giao dịch"]=card("Thống kê giao dịch",`<div class="stGrid three">
     ${kpi("Tổng số lệnh",String(txs.length),"","",false)}${kpi("Lệnh mua",String(buys.length),"up","",false)}${kpi("Lệnh bán",String(sells.length),"down","",false)}
     ${kpi("Mua TB / lệnh",buys.length?mC(buys.reduce((s,t)=>s+amt(t),0)/buys.length):"—")}${kpi("Phí đã trả",mC(fees),fees>0?"down":"",c.bought>0?pctS(fees/c.bought).replace("+","")+" vốn":"")}${kpi("Mã đã giao dịch",String(syms.size),"","",false)}
-    ${kpi("Lệnh lớn nhất",big?mC(amt(big)):"—","",big?esc(String(big.symbol).toUpperCase()+" · "+dShort(txTime(big))):"")}${kpi("Đang nắm giữ",String(c.rows.length),"","tài sản",false)}${kpi("Tần suất",(txs.length/Math.max(1,held/30)).toLocaleString("vi-VN",{maximumFractionDigits:1}),"","lệnh / tháng",false)}
+    ${kpi("Lệnh lớn nhất",big?mC(amt(big)):"—","",big?esc(String(big.symbol).toUpperCase()+" · "+dShort(txTime(big))):"")}${kpi("Đang nắm giữ",String(c.rows.length),"","tài sản",false)}${kpi("Vốn đang nằm",mC(c.cost))}${kpi("Thời gian đầu tư",held.toLocaleString("vi-VN")+" ngày","",`từ ${esc(dShort(first))}`,false)}${kpi("Tần suất",(txs.length/Math.max(1,held/30)).toLocaleString("vi-VN",{maximumFractionDigits:1}),"","lệnh / tháng",false)}
   </div>`);
+  h=["Tổng quan", "Giá trị và vốn", "Phân bổ theo loại tài sản", "Đóng góp lãi / lỗ theo tài sản", "Hiệu quả từng tài sản", "Lãi / lỗ theo tháng", "Lợi nhuận theo tháng (%)", "Chỉ số hiệu suất", "Lợi nhuận tích lũy (%)", "Mức sụt giảm từ đỉnh", "Biến động 24h", "Dòng tiền mua / bán", "Rủi ro tiền tệ", "Thống kê giao dịch"].map(k=>sec[k]||"").join("");
   el.innerHTML=h;
 }
 function setStatus(m){ const n=$("statusNote"); n.hidden=!m; n.textContent=m||""; }
