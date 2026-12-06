@@ -1,13 +1,13 @@
 const UA={"user-agent":"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",accept:"application/json"};
+const B="https://api-finfo.vndirect.com.vn/v4/";
 const urls=[
-"https://api-finfo.vndirect.com.vn/v4/ratios/latest?filter=ratioCode:MARKETCAP&where=code:FPT&order=reportDate&fields=ratioCode,value,code",
-"https://api-finfo.vndirect.com.vn/v4/ratios/latest?filter=ratioCode:MARKETCAP&where=locale:VN&order=reportDate&fields=ratioCode,value,code&size=3",
-"https://api-finfo.vndirect.com.vn/v4/ratios/latest?order=reportDate&where=code:FPT&filter=ratioCode:MARKETCAP,ratioCode:OUTSTANDING_SHARES&fields=ratioCode,value,code",
-"https://api-finfo.vndirect.com.vn/v4/ratios/latest?q=ratioCode:MARKETCAP~code:FPT,ACB&order=reportDate&size=5",
-"https://api.simplize.vn/api/company/summary/fpt",
-"https://api.simplize.vn/api/company/screener/filter?page=0&size=5",
-"https://open.er-api.com/v6/latest/USD",
-"https://api.exchangerate.host/latest?base=USD&symbols=VND",
-"https://portal.vietcombank.com.vn/Usercontrols/TVPortal.TyGia/pXML.aspx",
+B+"ratios/latest?filter=ratioCode:MARKETCAP&where=code:FPT,ACB,VCB&order=reportDate&fields=ratioCode,value,code",
+B+"ratios/latest?filter=ratioCode:MARKETCAP&where=code:FPT~code:ACB&order=reportDate&fields=ratioCode,value,code",
+B+"ratios/latest?filter=ratioCode:MARKETCAP&where=floor:HOSE&order=reportDate&fields=ratioCode,value,code&size=5",
+B+"ratios/latest?filter=ratioCode:MARKETCAP&order=value:desc&where=code:FPT&fields=ratioCode,value,code&size=5",
+B+"stocks?q=type:STOCK~status:LISTED&size=9999&fields=code,floor,shortName",
 ];
-for(const u of urls){try{const r=await fetch(u,{headers:UA,signal:AbortSignal.timeout(15000)});let t=await r.text();if(u.includes("summary"))t=t.replace(/"mainService":".*?",/,"");if(u.includes("er-api"))t=t.slice(0,300)+" VND="+(t.match(/"VND":[\d.]+/)||[""])[0];if(u.includes("vietcombank"))t=(t.match(/<Exrate[^>]*USD[^>]*>/)||[t.slice(0,300)])[0];console.log("\n###",r.status,u,"\n",t.slice(0,2500));}catch(e){console.log("\n### ERR",u,e.message)}}
+for(const u of urls){try{const r=await fetch(u,{headers:UA,signal:AbortSignal.timeout(20000)});let t=await r.text();if(u.includes("stocks?")){const j=JSON.parse(t);const f={};j.data.forEach(x=>f[x.floor]=(f[x.floor]||0)+1);t=j.data.length+" "+JSON.stringify(f)+" "+JSON.stringify(j.data.slice(0,3))}console.log("\n###",r.status,u,"\n",t.slice(0,1500));}catch(e){console.log("\n### ERR",u,e.message)}}
+// timing for 30 single calls
+const codes="ACB BCM BID BVH CTG FPT GAS GVR HDB HPG LPB MBB MSN MWG PLX SAB SHB SSB SSI STB TCB TPB VCB VHM VIB VIC VJC VNM VPB VRE".split(" ");
+let t0=Date.now(),ok=0;await Promise.all(codes.map(async c=>{try{const r=await fetch(B+`ratios/latest?filter=ratioCode:MARKETCAP&where=code:${c}&order=reportDate&fields=value,code`,{headers:UA});const j=await r.json();if(j.data&&j.data[0])ok++}catch(e){}}));console.log("\n### parallel30",ok,Date.now()-t0,"ms");
