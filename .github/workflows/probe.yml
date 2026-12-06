@@ -2,7 +2,7 @@ name: probe
 on:
   push:
     branches: ["claude/**"]
-    paths: [scripts/prices.mjs, .github/workflows/probe.yml]
+    paths: [scripts/prices.mjs, .github/workflows/probe.yml, index.html]
 jobs:
   p:
     runs-on: ubuntu-latest
@@ -11,5 +11,8 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: 20}
       - run: node scripts/prices.mjs && gzip -k market.json && ls -l market.json*
-      - uses: actions/upload-artifact@v4
-        with: {name: market, path: market.json}
+      - run: |
+          node -e 'const j=require("./market.json");for(const k of ["vn","us"]){const L=j.uni[k].list;console.log(k.toUpperCase(),L.length,L.map((x,i)=>(i+1)+"."+x.s+"("+x.n+")").join(" "));}
+          for(const s of ["VNINDEX","ACB","FPT","VCB","HPG","VIC"]){const e=j.vn[s];console.log(s,e&&e.p,e&&e.ch,e&&e.src,e&&e.r,e&&e.d.c.slice(-3),e&&e.i&&e.i.c.length)}
+          for(const s of ["^GSPC","AAPL","NVDA","BRK-B","GOOGL","MSTR"]){const e=j.us[s];console.log(s,e&&e.p,e&&e.ch,e&&e.src,e&&e.r,e&&e.n)}
+          console.log("missing vn",Object.keys(j.vn).length, j.uni.vn.list.filter(x=>!j.vn[x.s]).map(x=>x.s));'
