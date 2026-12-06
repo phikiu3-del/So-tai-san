@@ -1,11 +1,16 @@
 // Fetches VN + US stock prices server-side and writes market.json (served from the `data` branch).
 import { writeFileSync } from "node:fs";
 const VN_IDX = ["VNINDEX", "VN30", "HNXINDEX"];
-const VN = ["ACB","BCM","BID","BVH","CTG","FPT","GAS","GVR","HDB","HPG","LPB","MBB","MSN","MWG","PLX","SAB","SHB","SSB","SSI","STB","TCB","TPB","VCB","VHM","VIB","VIC","VJC","VNM","VPB","VRE",
+// Fallback VN list if the market-cap ranking can't be fetched (top 150 is rebuilt daily from VNDirect).
+const VN_FALLBACK = ["ACB","BCM","BID","BVH","CTG","FPT","GAS","GVR","HDB","HPG","LPB","MBB","MSN","MWG","PLX","SAB","SHB","SSB","SSI","STB","TCB","TPB","VCB","VHM","VIB","VIC","VJC","VNM","VPB","VRE",
   "DGC","DXG","DIG","PDR","NVL","KBC","VND","SHS","HCM","VCI","PNJ","FRT","DGW","REE","GEX","VIX","EIB","MSB","OCB","HDG","KDH","NLG","DPM","DCM","PVD","PVS","PC1","HSG","NKG","VHC",
-  "ANV","CTD","HHV","VCG","BSR","PVT","GMD","HAH","VTP","CMG","DBC","BAF","KDC","SBT","MCH","ACV","VEA","HUT","CEO","IDC","TCH","SZC","VGC","PHR","NAB","BMP","VSC","POW","NT2","E1VFVN30"];
-const US = ["^GSPC","^IXIC","^DJI","AAPL","MSFT","NVDA","AMZN","GOOGL","META","TSLA","AVGO","BRK-B","JPM","LLY","V","MA","NFLX","COST","WMT","XOM","AMD","ORCL","PLTR","COIN","MSTR",
-  "UNH","HD","PG","JNJ","KO","PEP","DIS","INTC","QCOM","CRM","ADBE","BAC","BABA","TSM","ASML","UBER","SPY","QQQ","VOO","SMCI","ARM","MU","SHOP","PYPL","NKE"];
+  "ANV","CTD","HHV","VCG","BSR","PVT","GMD","HAH","VTP","CMG","DBC","BAF","KDC","SBT","MCH","ACV","VEA","HUT","CEO","IDC","TCH","SZC","VGC","PHR","NAB","BMP","VSC","POW","NT2"];
+const VN_EXTRA = ["E1VFVN30"];
+const US_IDX = ["^GSPC","^IXIC","^DJI"];
+// Always tracked on top of the top 200 by market cap (ETFs and popular names).
+const US_EXTRA = ["SPY","QQQ","VOO","AAPL","MSFT","NVDA","AMZN","GOOGL","META","TSLA","AVGO","BRK-B","JPM","LLY","V","MA","NFLX","COST","WMT","XOM","AMD","ORCL","PLTR","COIN","MSTR",
+  "UNH","HD","PG","JNJ","KO","PEP","DIS","INTC","QCOM","CRM","ADBE","BAC","BABA","TSM","ASML","UBER","SMCI","ARM","MU","SHOP","PYPL","NKE"];
+const VN_TOP = 150, US_TOP = 200;
 const UA = { "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15", accept: "application/json" };
 async function j(url, ms = 15000) {
   const c = new AbortController(); const t = setTimeout(() => c.abort(), ms);
@@ -36,6 +41,58 @@ async function yahoo(sym, range, interval) {
   throw last;
 }
 async function pool(items, n, fn) { const out = {}; let i = 0; await Promise.all(Array.from({ length: n }, async () => { while (i < items.length) { const k = items[i++]; try { const r = await fn(k); if (r) out[k] = r; } catch (e) {} } })); return out; }
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function text(url, ms = 15000) { const c = new AbortController(); const t = setTimeout(() => c.abort(), ms); try { const r = await fetch(url, { headers: UA, signal: c.signal }); if (!r.ok) throw new Error(r.status); return await r.text(); } finally { clearTimeout(t); } }
+
+// ---------- universes (rebuilt at most once a day, otherwise reused from the last market.json) ----------
+let prev = null;
+try { prev = await j(`https://raw.githubusercontent.com/${process.env.GITHUB_REPOSITORY || "phikiu3-del/So-tai-san"}/data/market.json?t=${now}`, 30000); } catch (e) {}
+const fresh = u => u && u.list && u.list.length && Date.now() - u.at < 20 * 3600e3;
+async function vnUniverse() {
+  const B = "https://api-finfo.vndirect.com.vn/v4/";
+  const L = await j(B + "stocks?q=type:STOCK~status:LISTED&size=9999&fields=code,floor,shortName", 40000);
+  const all = (L.data || []).filter(x => /^[A-Z0-9]{3}$/.test(x.code));
+  const names = Object.fromEntries(all.map(x => [x.code, String(x.shortName || "").trim()]));
+  const caps = {}, chunks = [];
+  for (let k = 0; k < all.length; k += 100) chunks.push(all.slice(k, k + 100).map(x => x.code));
+  await pool(chunks.map((_, k) => k), 3, async k => {
+    for (let t = 0; t < 2; t++) { try {
+      const r = await j(B + `ratios/latest?filter=ratioCode:MARKETCAP&where=code:${chunks[k].join(",")}&order=reportDate&fields=value,code&size=200`, 40000);
+      (r.data || []).forEach(x => { if (x.value > 0) caps[x.code] = x.value; }); return 1;
+    } catch (e) { await sleep(2000); } }
+  });
+  if (Object.keys(caps).length < 300) throw new Error("vn caps " + Object.keys(caps).length);
+  return { at: Date.now(), src: "VNDirect", list: Object.keys(caps).sort((a, b) => caps[b] - caps[a]).slice(0, VN_TOP).map(s => ({ s, n: names[s], m: Math.round(caps[s]) })) };
+}
+const NOT_COMMON = /Depositary Shares representing|Preferred|Notes due|\bZONES\b|Warrants?\b|\bUnits?\b|\bRights?\b|Debentures|Senior Notes|Trust Preferred/i;
+const usName = n => {
+  let s = String(n || "").replace(/\s+/g, " ").trim();
+  s = s.replace(/\s+(Common Stock|Common Shares|Ordinary Shares?|American Depositary|American Depository|Class [A-C]\b|Sponsored|Unsponsored|Sponosred|New York Registry|Registered|Subordinate|Limited Voting|Pfd\b|Capital Stock|ADS\b|ADR\b|each representing|\().*$/i, "");
+  for (let k = 0; k < 4; k++) s = s.replace(/,?\s+(Inc\.?|Corporation|Corp\.?|Incorporated|Holdings?|Holding N\.V\.|& Co\.?|and Company|Company|Co\.|Ltd\.?|Limited|plc|p\.l\.c\.?|N\.V\.|S\.A\.B\. de C\.V\.?|S\.A\.|SA|SE|AG|ASA|A\/S)\s*$/i, "").replace(/[,.&\s]+$/, "").trim();
+  return s;
+};
+async function usUniverse() {
+  const r = await j("https://api.nasdaq.com/api/screener/stocks?tableonly=true&limit=10000&offset=0&download=true", 40000);
+  const rows = (r.data && r.data.rows) || [];
+  const seen = new Set(), list = [];
+  rows.map(x => ({ s: String(x.symbol).trim().replace("/", "-"), n: usName(x.name), m: Number(x.marketCap) || 0 }))
+    .filter((x, k) => /^[A-Z]{1,5}(-[A-Z])?$/.test(x.s) && x.m > 0 && !["GOOG", "BRK-A"].includes(x.s) && !NOT_COMMON.test(rows[k].name))
+    .sort((a, b) => b.m - a.m).forEach(x => { if (list.length < US_TOP && !seen.has(x.n)) { seen.add(x.n); list.push({ ...x, m: Math.round(x.m) }); } });
+  if (list.length < 150) throw new Error("us screener " + list.length);
+  return { at: Date.now(), src: "Nasdaq", list };
+}
+async function universe(key, build) {
+  const old = prev && prev.uni && prev.uni[key];
+  if (fresh(old)) return old;
+  try { return await build(); } catch (e) { console.log(key, "universe failed:", e.message); return old || null; }
+}
+const uni = { vn: await universe("vn", vnUniverse), us: await universe("us", usUniverse) };
+console.log("universe vn", uni.vn ? uni.vn.list.length + " (" + new Date(uni.vn.at).toISOString() + ")" : "fallback", "us", uni.us ? uni.us.list.length + " (" + new Date(uni.us.at).toISOString() + ")" : "fallback");
+const VN = [...new Set([...(uni.vn ? uni.vn.list.map(x => x.s) : VN_FALLBACK), ...VN_EXTRA])];
+const US_STOCKS = [...new Set([...(uni.us ? uni.us.list.map(x => x.s) : []), ...US_EXTRA])];
+const meta = {}; for (const k of ["vn", "us"]) (uni[k] ? uni[k].list : []).forEach((x, i) => { meta[k + ":" + x.s] = { n: x.n, r: i + 1, m: x.m }; });
+
+// ---------- VN prices (DNSE first) ----------
 const vn = await pool([...VN_IDX, ...VN], 6, async sym => {
   const d = await vnSeries(sym, "1D", now - 400 * 86400); if (!d) return null;
   const i = await vnSeries(sym, "15", now - 6 * 86400);
@@ -43,35 +100,23 @@ const vn = await pool([...VN_IDX, ...VN], 6, async sym => {
   // previous close = last daily close before the latest session day
   const day = s => new Date((s + 7 * 3600) * 1000).toISOString().slice(0, 10);
   const lastDay = day((i && i.s.t.at(-1)) || d.s.t.at(-1));
-  let prev = 0; for (let k = d.s.t.length - 1; k >= 0; k--) if (day(d.s.t[k]) < lastDay) { prev = c[k]; break; }
-  return { p, ch: prev ? +((p - prev) / prev * 100).toFixed(2) : 0, src: d.src, d: d.s, i: i ? lastSession(i.s) : null };
+  let pc = 0; for (let k = d.s.t.length - 1; k >= 0; k--) if (day(d.s.t[k]) < lastDay) { pc = c[k]; break; }
+  return { p, ch: pc ? +((p - pc) / pc * 100).toFixed(2) : 0, src: d.src, ...(meta["vn:" + sym] || {}), d: d.s, i: i ? lastSession(i.s) : null };
 });
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-async function text(url, ms = 15000) { const c = new AbortController(); const t = setTimeout(() => c.abort(), ms); try { const r = await fetch(url, { headers: UA, signal: c.signal }); if (!r.ok) throw new Error(r.status); return await r.text(); } finally { clearTimeout(t); } }
-const STOOQ = { "^GSPC": "^spx", "^IXIC": "^ndq", "^DJI": "^dji" };
-async function stooq(sym) {
-  const s = STOOQ[sym] || sym.toLowerCase() + ".us";
-  const csv = await text(`https://stooq.com/q/d/l/?s=${encodeURIComponent(s)}&i=d&d1=${new Date((now - 400 * 86400) * 1000).toISOString().slice(0, 10).replace(/-/g, "")}`);
-  const rows = csv.trim().split("\n").slice(1).map(l => l.split(",")).filter(r => r.length >= 5);
-  const d = clean(rows.map(r => Math.floor(Date.parse(r[0] + "T21:00:00Z") / 1000)), rows.map(r => r[4]));
-  if (d.t.length < 2) throw new Error("stooq empty");
-  return { s: d, p: d.c.at(-1), prev: d.c.at(-2) };
-}
+
+// ---------- US prices (Nasdaq first; Yahoo is rate-limited from runners) ----------
 const NASDAQ_IDX = { "^GSPC": "SPX", "^IXIC": "COMP", "^DJI": "INDU" };
+const ETF = new Set(["SPY", "QQQ", "VOO"]);
 async function nasdaq(sym) {
   const idx = NASDAQ_IDX[sym], s = idx || sym.replace("-", ".");
-  const cls = idx ? "index" : /^(SPY|QQQ|VOO)$/.test(sym) ? "etf" : "stocks";
+  const cls = idx ? "index" : ETF.has(sym) ? "etf" : "stocks";
   const f = new Date((now - 370 * 86400) * 1000).toISOString().slice(0, 10), t = new Date(now * 1000).toISOString().slice(0, 10);
-  const r = await j(`https://api.nasdaq.com/api/quote/${encodeURIComponent(s)}/historical?assetclass=${cls}&fromdate=${f}&todate=${t}&limit=400`);
+  const r = await j(`https://api.nasdaq.com/api/quote/${encodeURIComponent(s)}/historical?assetclass=${cls}&fromdate=${f}&todate=${t}&limit=400`, 20000);
   const rows = ((r.data && r.data.tradesTable && r.data.tradesTable.rows) || []).slice().reverse();
   const num = x => Number(String(x).replace(/[$,]/g, ""));
   const d = clean(rows.map(x => { const [m, dd, y] = x.date.split("/"); return Math.floor(Date.parse(`${y}-${m}-${dd}T21:00:00Z`) / 1000); }), rows.map(x => num(x.close)));
   if (d.t.length < 2) throw new Error("nasdaq empty");
   return { s: d, p: d.c.at(-1), prev: d.c.at(-2) };
-}
-async function yahooRetry(sym, range, interval) {
-  for (let k = 0; k < 3; k++) { try { return await yahoo(sym, range, interval); } catch (e) { if (!/429/.test(String(e && e.message))) throw e; await sleep(1500 * (k + 1)); } }
-  throw new Error("yahoo 429");
 }
 const CNBC = { "^GSPC": ".SPX", "^IXIC": ".IXIC", "^DJI": ".DJI" };
 async function cnbc(sym) {
@@ -83,19 +128,33 @@ async function cnbc(sym) {
 }
 let yahooFails = 0;
 const usSrc = {};
-const us = await pool(US, 2, async sym => {
-  let d = null, src = "Yahoo", i = null;
-  if (yahooFails < 4) { try { d = await yahooRetry(sym, "1y", "1d"); yahooFails = 0; } catch (e) { yahooFails++; } }
-  if (d) { try { i = await yahooRetry(sym, "1d", "5m"); } catch (e) {} }
-  if (!d) { try { d = await stooq(sym); src = "Stooq"; } catch (e) {} }
-  if (!d) { try { d = await nasdaq(sym); src = "Nasdaq"; } catch (e) {} }
-  if (!d) { try { d = await cnbc(sym); src = "CNBC"; } catch (e) {} }
+const us = await pool([...US_IDX, ...US_STOCKS], 3, async sym => {
+  const tries = sym.startsWith("^")
+    ? [["CNBC", () => cnbc(sym)], ["Nasdaq", () => nasdaq(sym)]]
+    : [["Nasdaq", () => nasdaq(sym)], ["Nasdaq", async () => { await sleep(1500); return nasdaq(sym); }],
+       ["Yahoo", async () => { if (yahooFails >= 4) throw 0; try { const y = await yahoo(sym, "1y", "1d"); yahooFails = 0; return y; } catch (e) { yahooFails++; throw e; } }],
+       ["CNBC", () => cnbc(sym)]];
+  let d = null, src = "";
+  for (const [s, f] of tries) { try { d = await f(); src = s; break; } catch (e) {} }
   if (!d) return null;
   usSrc[src] = (usSrc[src] || 0) + 1;
-  const p = (i && i.p) || d.p, prev = (i && i.prev) || d.prev;
-  return { p, ch: prev ? +((p - prev) / prev * 100).toFixed(2) : 0, src, d: d.s, i: i ? i.s : null };
+  const p = d.p, pc = d.prev;
+  return { p, ch: pc ? +((p - pc) / pc * 100).toFixed(2) : 0, src, ...(meta["us:" + sym] || {}), d: d.s, i: null };
 });
-console.log("us sources", JSON.stringify(usSrc));
-console.log("vn", Object.keys(vn).length, "us", Object.keys(us).length);
+
+// ---------- USD/VND: Vietcombank sell rate, open.er-api as fallback ----------
+let fxr = null;
+try {
+  const x = await text("https://portal.vietcombank.com.vn/Usercontrols/TVPortal.TyGia/pXML.aspx", 20000);
+  const m = x.match(/<Exrate[^>]*CurrencyCode="USD"[^>]*>/); const a = k => m && Number((m[0].match(new RegExp(k + '="([\\d,.]+)"')) || [])[1]?.replace(/,/g, ""));
+  if (m && a("Sell") > 1000) fxr = { USD: a("Sell"), buy: a("Buy"), transfer: a("Transfer"), src: "Vietcombank", at: Date.now() };
+} catch (e) {}
+try { const r = await j("https://open.er-api.com/v6/latest/USD"); const v = Number(r.rates && r.rates.VND);
+  if (v > 1000) { if (!fxr) fxr = { USD: Math.round(v), src: "open.er-api", at: Date.now() }; fxr.mid = Math.round(v); fxr.KRW = r.rates.KRW > 100 ? Math.round(fxr.USD / r.rates.KRW * 1000) / 1000 : undefined; } } catch (e) {}
+
+console.log("us sources", JSON.stringify(usSrc), "fx", JSON.stringify(fxr));
+console.log("vn", Object.keys(vn).length, "/", VN_IDX.length + VN.length, "us", Object.keys(us).length, "/", US_IDX.length + US_STOCKS.length);
 if (Object.keys(vn).length + Object.keys(us).length === 0) process.exit(1);
-writeFileSync("market.json", JSON.stringify({ at: Date.now(), vn, us }));
+const out = JSON.stringify({ at: Date.now(), fx: fxr || (prev && prev.fx) || null, uni, vn, us });
+console.log("market.json bytes", out.length);
+writeFileSync("market.json", out);
