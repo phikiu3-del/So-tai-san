@@ -615,7 +615,7 @@ function renderChart(c){
   if(pts.length<2||pts[pts.length-1].t-pts[0].t<60e3){ el.innerHTML=`<div class="hint">Chưa đủ dữ liệu cho khung này. Mỗi lần anh thêm giao dịch hoặc cập nhật giá, app ghi lại một điểm trên biểu đồ.</div>`; return; }
   const W=640,H=340,L=4,Rg=118,T=16,B=46;
   let mn=Math.min(...ys),mx=Math.max(...ys); if(mx-mn<=Math.abs(mx)*0.002){const c=(mx+mn)/2;mx=c+(Math.abs(c)*0.05||1);mn=c-(Math.abs(c)*0.05||1);}
-  const pad=(mx-mn)*0.08; mn-=pad; mx+=pad;
+  const pad=(mx-mn)*0.08; const lo=mn; mn-=pad; mx+=pad; if(lo>=0&&mn<0) mn=0; // a value chart never needs a negative axis
   const t0=pts[0].t,t1=pts[pts.length-1].t||t0+1;
   const X=t=>L+(t-t0)/(t1-t0||1)*(W-L-Rg), Y=v=>T+(1-(v-mn)/(mx-mn))*(H-T-B);
   const up=ys[ys.length-1]>=ys[0]; const col=up?"var(--up)":"var(--down)";
