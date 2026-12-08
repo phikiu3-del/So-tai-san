@@ -957,6 +957,41 @@ function attachScrub(el,m){ // m:{pts:[{t,v}],ys?,X,Y,W,H,T,B,L,Rg,fmt,onMove?(i
 }
 
 /* ---------- asset detail page (price chart) ---------- */
+/* ---------- crypto sources: Binance first, CoinGecko as the reference ----------
+   Binance keeps serving old candles for delisted pairs (XMR, LIT, BTT, BEAM…), and some tickers there are a different coin
+   than the one CoinGecko ranks (FRAX, AUTO…). Such symbols are flagged for 7 days and served from CoinGecko instead. */
+const BN_BAD=ls.get("sts.bnbad2",{}), CG_IDS=new Map(), BN_OK=ls.get("sts.bnok",{});
+const bnBad=sym=>Date.now()-(BN_BAD[sym]||0)<7*864e5;
+function markBnBad(sym){ BN_BAD[sym]=Date.now(); ls.set("sts.bnbad2",BN_BAD); }
+const cgRow=sym=>(M.crypto&&M.crypto.rows||[]).find(x=>x.sym===sym);
+async function cgId(sym){ const r=cgRow(sym); if(r&&r.id) return r.id; if(CG_IDS.has(sym)) return CG_IDS.get(sym);
+  try{ const s=await getJSON(`https://api.coingecko.com/api/v3/search?query=${encodeURIComponent(sym)}`); const c=bestCg(s.coins,sym); CG_IDS.set(sym,c?c.id:null); return c?c.id:null; }catch(e){ return null; } }
+const off=(a,b)=>a>0&&b>0&&(a/b>1.2||a/b<0.83);
+// Is Binance's SYMUSDT the same coin as CoinGecko's? Checked against the market list, else once a day against CoinGecko.
+async function bnSameCoin(sym,px){
+  const r=cgRow(sym); const rp=r&&(r.cg||r.price); if(rp>0&&M.crypto&&Date.now()-M.crypto.at<6*36e5) return !off(px,rp);
+  if(Date.now()-(BN_OK[sym]||0)<864e5) return true;
+  const id=await cgId(sym); if(!id) return true;
+  try{ const j=await getJSON(`https://api.coingecko.com/api/v3/simple/price?ids=${encodeURIComponent(id)}&vs_currencies=usd`); const v=j[id]&&j[id].usd;
+    if(v>0&&off(px,v)) return false; BN_OK[sym]=Date.now(); ls.set("sts.bnok",BN_OK); }catch(e){}
+  return true;
+}
+const BN_STEP={"15m":9e5,"1h":36e5,"4h":144e5,"1d":864e5,"1w":6048e5};
+async function binanceKlines(sym,iv,lim){
+  if(bnBad(sym)) return null;
+  for(const host of ["https://data-api.binance.vision","https://api.binance.com"]){
+    let j; try{ j=await getJSON(`${host}/api/v3/klines?symbol=${encodeURIComponent(sym)}USDT&interval=${iv}&limit=${lim}`); }catch(e){ continue; }
+    if(!Array.isArray(j)||!j.length) return null;
+    const n=Date.now(), last=j[j.length-1];
+    if(n-last[6]>Math.max(3*BN_STEP[iv],6*36e5)){ markBnBad(sym); return null; } // delisted / halted pair
+    const pts=j.map(k=>({t:Math.min(k[6]+1,n),v:Number(k[4])}));
+    if(!(await bnSameCoin(sym,pts[pts.length-1].v))){ markBnBad(sym); return null; }
+    return pts;
+  }
+  return null;
+}
+async function cgChart(sym,days){ const id=await cgId(sym); if(!id) return null;
+  try{ const j=await getJSON(`https://api.coingecko.com/api/v3/coins/${encodeURIComponent(id)}/market_chart?vs_currency=usd&days=${days||"max"}`); return j&&j.prices&&j.prices.length>1?j.prices.map(p=>({t:p[0],v:p[1]})):null; }catch(e){ return null; } }
 const RANGES=[["1","24 giờ"],["7","7n"],["30","30ng"],["90","90ng"],["365","1 năm"],["0","Tất cả"]];
 const histCache=new Map();
 async function priceHistory(type,sym,days){
@@ -965,12 +1000,7 @@ async function priceHistory(type,sym,days){
   if(type==="crypto"){
     if(["USDT","USDC","FDUSD","DAI"].includes(sym)) pts=[{t:Date.now()-Math.max(days,1)*864e5,v:1},{t:Date.now(),v:1}];
     else{ const [iv,lim]={1:["15m",96],7:["1h",168],30:["4h",180],90:["1d",90],365:["1d",365],0:["1w",1000]}[days];
-      for(const host of ["https://data-api.binance.vision","https://api.binance.com"]){
-        try{ const j=await getJSON(`${host}/api/v3/klines?symbol=${encodeURIComponent(sym)}USDT&interval=${iv}&limit=${lim}`); if(Array.isArray(j)&&j.length){ { const n=Date.now(); pts=j.map(k=>({t:Math.min(k[6]+1,n),v:Number(k[4])})); } break; } }catch(e){}
-      }
-      if(!pts){ try{ const s=await getJSON(`https://api.coingecko.com/api/v3/search?query=${encodeURIComponent(sym)}`); const c=bestCg(s.coins,sym);
-        if(c){ const j=await getJSON(`https://api.coingecko.com/api/v3/coins/${encodeURIComponent(c.id)}/market_chart?vs_currency=usd&days=${days||"max"}`); if(j&&j.prices&&j.prices.length) pts=j.prices.map(p=>({t:p[0],v:p[1]})); } }catch(e){} }
-    }
+      pts=await binanceKlines(sym,iv,lim)||await cgChart(sym,days); }
   } else if(type==="stock"){
     const b=await vnBarsR(sym,days); if(b) pts=b.pts;
   } else if(type==="us"){
@@ -992,7 +1022,7 @@ function drawSeries(el,pts,o={}){
   let ref=""; if(o.ref&&o.ref>mn&&o.ref<mx){ const y=Y(o.ref).toFixed(1); ref=`<line x1="${L}" x2="${W-Rg}" y1="${y}" y2="${y}" stroke="var(--accent)" stroke-width="1.6" stroke-dasharray="6 6"/><text x="${L+6}" y="${(Y(o.ref)-8).toFixed(1)}" font-size="17" fill="var(--accent)">Giá vốn</text>`; }
   let marks=""; (o.marks||[]).forEach(m=>{ if(m.t<t0||m.t>t1) return; let best=pts[0]; for(const p of pts){ if(Math.abs(p.t-m.t)<Math.abs(best.t-m.t)) best=p; } const x=X(m.t), y=Y(best.v), c=m.side==="sell"?"var(--down)":"var(--up)";
     marks+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="9" fill="${c}" stroke="var(--bg)" stroke-width="3"/><text x="${x.toFixed(1)}" y="${(y+5).toFixed(1)}" font-size="12" font-weight="800" fill="#fff" text-anchor="middle">${m.side==="sell"?"B":"M"}</text>`; });
-  const days=(t1-t0)/864e5, fd=t=>{const d=new Date(t); return days<=1.5? d.toLocaleTimeString("vi-VN",{hour:"2-digit",minute:"2-digit"}) : days>500? (d.getMonth()+1)+"/"+d.getFullYear() : d.getDate()+" thg "+(d.getMonth()+1);};
+  const days=(t1-t0)/864e5, fd=t=>{const d=new Date(t); return days<=1.5? d.toLocaleTimeString("vi-VN",{hour:"2-digit",minute:"2-digit"}) : days>200? (d.getMonth()+1)+"/"+d.getFullYear() : d.getDate()+" thg "+(d.getMonth()+1);};
   el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Biểu đồ giá">
     <defs><linearGradient id="gA2" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".28"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
     ${grid}<path d="${area}" fill="url(#gA2)" stroke="none"/><path d="${line}" fill="none" stroke="${col}" stroke-width="2.4" stroke-linejoin="round"/>${ref}${marks}
@@ -1063,14 +1093,16 @@ function assetSheet(k,info){
     assetPage&&assetPage.querySelectorAll("#ap_range button").forEach(b=>b.setAttribute("aria-pressed",Number(b.dataset.r)===range));
     const my=++token; const el=q("ap_chart"); if(!el) return;
     if(!el.querySelector("svg")) el.innerHTML='<div class="hint">Đang tải biểu đồ…</div>'; else el.style.opacity=".5";
-    const pts=await priceHistory(r.type,r.symbol,range);
+    let pts=await priceHistory(r.type,r.symbol,range);
+    // the chart must end at the price shown above it; a big gap means the feed is another coin or a dead pair
+    if(r.type==="crypto"&&pts&&pts.length&&r.p.price>0&&off(pts[pts.length-1].v,r.p.price)&&!bnBad(r.symbol)){ markBnBad(r.symbol); histCache.delete("crypto:"+r.symbol+":"+range); pts=await priceHistory(r.type,r.symbol,range); }
     if(my!==token||!assetPage) return; el.style.opacity="";
     if(!pts||pts.length<2){ el.innerHTML=`<div class="hint">${navigator.onLine?"Không tải được biểu đồ cho mã này.":"Cần có mạng để xem biểu đồ."}</div>`; return; }
     const ptsLive=pts.slice(); if(r.p.known&&r.p.price>0&&Date.now()-ptsLive[ptsLive.length-1].t<3*864e5) ptsLive[ptsLive.length-1]={t:ptsLive[ptsLive.length-1].t,v:pts[pts.length-1].v};
     const vc=view(); drawOpts={fmt:v=>vc==="VND"?(v>=1e6?(v/1e6).toLocaleString("vi-VN",{maximumFractionDigits:2})+" tr":nf0.format(v)):v.toLocaleString("en-US",{maximumFractionDigits:v<1?4:v<100?2:0}),ref:avgNative>0?avgNative*K():null,marks};
     // Live price as the last point: always for crypto (24/7); for stocks only while the session is running, otherwise the line would stretch flat over the night.
     const lastT=ptsLive[ptsLive.length-1].t;
-    if(r.p.known&&r.p.price>0&&range<=7&&(r.type==="crypto"||Date.now()-lastT<30*60e3)) ptsLive.push({t:Math.max(Date.now(),lastT+1),v:r.p.price});
+    if(r.p.known&&r.p.price>0&&(r.type==="crypto"||(range<=7&&Date.now()-lastT<30*60e3))) ptsLive.push({t:Math.max(Date.now(),lastT+1),v:r.p.price});
     lastPts=ptsLive; redraw();
   }
   q("ap_range").onclick=e=>{ const b=e.target.closest("[data-r]"); if(!b) return; range=Number(b.dataset.r); ls.set("sts.arange",range); load(); };
@@ -1361,11 +1393,14 @@ async function usPrice(sym){
 
 async function cryptoPrice(sym){
   if(["USDT","USDC","FDUSD","DAI"].includes(sym)) return {price:1,ccy:"USD",change24h:0,src:"cố định"};
-  for(const host of ["https://data-api.binance.vision","https://api.binance.com"]){
-    try{ const j=await getJSON(`${host}/api/v3/ticker/24hr?symbol=${encodeURIComponent(sym)}USDT`); if(j&&Number(j.lastPrice)>0) return {price:Number(j.lastPrice),ccy:"USD",change24h:Math.round((Number(j.priceChangePercent)||0)*100)/100,src:"Binance"}; }catch(e){}
+  if(!bnBad(sym)) for(const host of ["https://data-api.binance.vision","https://api.binance.com"]){
+    let j; try{ j=await getJSON(`${host}/api/v3/ticker/24hr?symbol=${encodeURIComponent(sym)}USDT`); }catch(e){ continue; }
+    if(!(j&&Number(j.lastPrice)>0)) break;
+    if(Date.now()-Number(j.closeTime||0)>6*36e5||!(await bnSameCoin(sym,Number(j.lastPrice)))){ markBnBad(sym); break; }
+    return {price:Number(j.lastPrice),ccy:"USD",change24h:Math.round((Number(j.priceChangePercent)||0)*100)/100,src:"Binance"};
   }
-  try{ const s=await getJSON(`https://api.coingecko.com/api/v3/search?query=${encodeURIComponent(sym)}`); const c=bestCg(s.coins,sym);
-    if(c){ const j=await getJSON(`https://api.coingecko.com/api/v3/simple/price?ids=${encodeURIComponent(c.id)}&vs_currencies=usd&include_24hr_change=true`); const v=j[c.id]; if(v&&v.usd>0) return {price:v.usd,ccy:"USD",change24h:Math.round((Number(v.usd_24h_change)||0)*100)/100,src:"CoinGecko"}; } }catch(e){}
+  const id=await cgId(sym);
+  if(id) try{ const j=await getJSON(`https://api.coingecko.com/api/v3/simple/price?ids=${encodeURIComponent(id)}&vs_currencies=usd&include_24hr_change=true`); const v=j[id]; if(v&&v.usd>0) return {price:v.usd,ccy:"USD",change24h:Math.round((Number(v.usd_24h_change)||0)*100)/100,src:"CoinGecko"}; }catch(e){}
   return null;
 }
 async function stockPrice(sym){
@@ -1421,7 +1456,7 @@ function cgSearch(q){
       if(!Array.isArray(j)||!j.length) return false;
       if(!M.crypto) M.crypto={at:Date.now(),rows:[]};
       const have=new Set(M.crypto.rows.map(r=>r.sym+"|"+r.name)); let added=false;
-      j.sort((a,b)=>(a.market_cap_rank||1e9)-(b.market_cap_rank||1e9)).forEach(c=>{ const r={sym:String(c.symbol).toUpperCase(),name:c.name,img:/^https:\/\//.test(c.image||"")?c.image:"",rank:c.market_cap_rank,mcap:c.market_cap,price:c.current_price,ch:c.price_change_percentage_24h,sp:downsample(c.sparkline_in_7d&&c.sparkline_in_7d.price,48),x:true};
+      j.sort((a,b)=>(a.market_cap_rank||1e9)-(b.market_cap_rank||1e9)).forEach(c=>{ const r={sym:String(c.symbol).toUpperCase(),id:c.id,name:c.name,img:/^https:\/\//.test(c.image||"")?c.image:"",rank:c.market_cap_rank,mcap:c.market_cap,price:c.current_price,cg:c.current_price,ch:c.price_change_percentage_24h,sp:downsample(c.sparkline_in_7d&&c.sparkline_in_7d.price,48),x:true};
         if(r.price>0&&!have.has(r.sym+"|"+r.name)){ M.crypto.rows.push(r); have.add(r.sym+"|"+r.name); added=true; } });
       new Set(j.map(c=>String(c.symbol).toUpperCase())).forEach(sy=>{ const b=bestRow("crypto",sy); if(b){ if(b.img) rememberLogo(sy,b.img); rememberName(sy,b.name); } });
       return added;
@@ -1434,7 +1469,7 @@ async function loadCrypto(force){
   if(M.loading.crypto||(!force&&M.crypto&&Date.now()-M.crypto.at<3*60e3)) return; M.loading.crypto=true; renderMarket();
   try{
     const j=await getJSON("https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=100&page=1&sparkline=true&price_change_percentage=24h",15000);
-    if(Array.isArray(j)&&j.length){ M.crypto={at:Date.now(),rows:j.map(c=>({sym:String(c.symbol).toUpperCase(),name:c.name,img:/^https:\/\//.test(c.image||"")?c.image:"",rank:c.market_cap_rank,mcap:c.market_cap,price:c.current_price,ch:c.price_change_percentage_24h,sp:downsample(c.sparkline_in_7d&&c.sparkline_in_7d.price,48)}))}; ls.set("sts.mk.crypto",M.crypto); }
+    if(Array.isArray(j)&&j.length){ M.crypto={at:Date.now(),rows:j.map(c=>({sym:String(c.symbol).toUpperCase(),id:c.id,name:c.name,img:/^https:\/\//.test(c.image||"")?c.image:"",rank:c.market_cap_rank,mcap:c.market_cap,price:c.current_price,cg:c.current_price,ch:c.price_change_percentage_24h,sp:downsample(c.sparkline_in_7d&&c.sparkline_in_7d.price,48)}))}; ls.set("sts.mk.crypto",M.crypto); }
   }catch(e){
     // fallback: Binance 24h tickers for a fixed list
     try{ const syms=["BTC","ETH","BNB","SOL","XRP","DOGE","ADA","TRX","TON","AVAX","LINK","DOT","LTC","SHIB","BCH","NEAR","UNI","APT","SUI","PEPE"];
@@ -1521,7 +1556,7 @@ function liveCryptoSyms(){
   if(S.viewTab==="market"&&M.seg==="crypto"&&M.crypto) M.crypto.rows.slice(0,100).forEach(r=>s.add(r.sym));
   if(apLive&&apLive.type==="crypto") s.add(apLive.sym);
   ["USDT","USDC","FDUSD","DAI"].forEach(x=>s.delete(x));
-  return [...s].filter(x=>/^[A-Z0-9]{2,12}$/.test(x)).sort();
+  return [...s].filter(x=>/^[A-Z0-9]{2,12}$/.test(x)&&!bnBad(x)).sort();
 }
 function liveConnect(){
   if(document.visibilityState!=="visible"||!navigator.onLine) return liveClose();
@@ -1532,7 +1567,8 @@ function liveConnect(){
   LIVE.ws=ws;
   ws.onopen=()=>{ LIVE.ok=true; liveBadge(); };
   ws.onmessage=ev=>{ let m; try{ m=JSON.parse(ev.data).data; }catch(e){ return; } if(!m||!m.s) return;
-    const sym=m.s.replace(/USDT$/,""), c=Number(m.c), o=Number(m.o); if(!(c>0)) return; const ch=o?Math.round((c-o)/o*1e4)/100:0;
+    const sym=m.s.replace(/USDT$/,""), c=Number(m.c), o=Number(m.o); if(!(c>0)||bnBad(sym)) return;
+    { const cr=cgRow(sym); if(cr&&cr.cg>0&&off(c,cr.cg)){ markBnBad(sym); return; } } const ch=o?Math.round((c-o)/o*1e4)/100:0;
     const p=S.prices.symbols[sym]; if(p||Object.values(S.txs).some(t=>t.assetType==="crypto"&&String(t.symbol).toUpperCase()===sym)) S.prices.symbols[sym]={...(p||{}),price:c,ccy:"USD",change24h:ch,updatedAt:new Date().toISOString(),src:"Binance"};
     if(M.crypto){ const r=M.crypto.rows.find(x=>x.sym===sym); if(r){ r.price=c; r.ch=ch; } }
     if(apLive&&apLive.type==="crypto"&&apLive.sym===sym) apLive.tick(c,ch);
