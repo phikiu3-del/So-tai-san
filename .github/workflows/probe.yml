@@ -14,5 +14,4 @@ jobs:
       - run: mkdir out && time node scripts/prices.mjs
         env: { OUT: out }
       - run: node scripts/probe.mjs
-      - uses: actions/upload-artifact@v4
-        with: { name: out, path: out, retention-days: 1 }
+      - run: cd out && tar czf - market.json h/us/AAPL.json i/us/AAPL.json h/vn/FPT.json i/vn/FPT.json h/us/_GSPC.json i/us/_GSPC.json h/us/NVDA.json i/us/NVDA.json | base64 -w0 | sed 's/^/B64:/' ; echo
