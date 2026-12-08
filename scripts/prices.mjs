@@ -1,5 +1,12 @@
 // Fetches VN + US stock prices server-side and writes market.json (served from the `data` branch).
-import { writeFileSync } from "node:fs";
+import { writeFileSync, readFileSync, mkdirSync } from "node:fs";
+// Output layout (data branch): market.json = snapshot (price, change, ~35 daily closes for sparklines)
+//   i/<mk>/<sym>.json = intraday of the last ~5 sessions (rewritten every run)
+//   h/<mk>/<sym>.json = full daily history (rebuilt once a day, carried over otherwise)
+const OUT = process.env.OUT || ".";
+const fname = s => s.replace(/\^/g, "_");
+function put(rel, obj) { const f = `${OUT}/${rel}`; mkdirSync(f.slice(0, f.lastIndexOf("/")), { recursive: true }); writeFileSync(f, JSON.stringify(obj)); }
+const tail = (o, n) => ({ t: o.t.slice(-n), c: o.c.slice(-n) });
 const VN_IDX = ["VNINDEX", "VN30", "HNXINDEX"];
 // Fallback VN list if the market-cap ranking can't be fetched (top 150 is rebuilt daily from VNDirect).
 const VN_FALLBACK = ["ACB","BCM","BID","BVH","CTG","FPT","GAS","GVR","HDB","HPG","LPB","MBB","MSN","MWG","PLX","SAB","SHB","SSB","SSI","STB","TCB","TPB","VCB","VHM","VIB","VIC","VJC","VNM","VPB","VRE",
@@ -46,7 +53,12 @@ async function text(url, ms = 15000) { const c = new AbortController(); const t 
 
 // ---------- universes (rebuilt at most once a day, otherwise reused from the last market.json) ----------
 let prev = null;
-try { prev = await j(`https://raw.githubusercontent.com/${process.env.GITHUB_REPOSITORY || "phikiu3-del/So-tai-san"}/data/market.json?t=${now}`, 30000); } catch (e) {}
+try { prev = JSON.parse(readFileSync(`${OUT}/market.json`, "utf8")); } catch (e) {}
+if (!prev) try { prev = await j(`https://raw.githubusercontent.com/${process.env.GITHUB_REPOSITORY || "phikiu3-del/So-tai-san"}/data/market.json?t=${now}`, 30000); } catch (e) {}
+// Full daily histories are rebuilt once a day (or when a file is missing).
+const HIST = !prev || !prev.hAt || Date.now() - prev.hAt > 20 * 3600e3 || process.env.HIST === "1";
+const hasH = (mk, s) => { try { readFileSync(`${OUT}/h/${mk}/${fname(s)}.json`); return true; } catch (e) { return false; } };
+console.log("full history rebuild:", HIST);
 const fresh = u => u && u.list && u.list.length && Date.now() - u.at < 20 * 3600e3;
 async function vnUniverse() {
   const B = "https://api-finfo.vndirect.com.vn/v4/";
@@ -94,52 +106,71 @@ const meta = {}; for (const k of ["vn", "us"]) (uni[k] ? uni[k].list : []).forEa
 
 // ---------- VN prices (DNSE first) ----------
 const vn = await pool([...VN_IDX, ...VN], 6, async sym => {
-  const d = await vnSeries(sym, "1D", now - 400 * 86400); if (!d) return null;
-  const i = await vnSeries(sym, "15", now - 6 * 86400);
+  const full = HIST || !hasH("vn", sym);
+  const d = await vnSeries(sym, "1D", full ? 946684800 : now - 60 * 86400); if (!d) return null;
+  const i = await vnSeries(sym, "15", now - 9 * 86400);
   const c = d.s.c, p = i && i.s.c.length ? i.s.c.at(-1) : c.at(-1);
   // previous close = last daily close before the latest session day
   const day = s => new Date((s + 7 * 3600) * 1000).toISOString().slice(0, 10);
   const lastDay = day((i && i.s.t.at(-1)) || d.s.t.at(-1));
   let pc = 0; for (let k = d.s.t.length - 1; k >= 0; k--) if (day(d.s.t[k]) < lastDay) { pc = c[k]; break; }
-  return { p, ch: pc ? +((p - pc) / pc * 100).toFixed(2) : 0, src: d.src, ...(meta["vn:" + sym] || {}), d: d.s, i: i ? lastSession(i.s) : null };
+  if (full) put(`h/vn/${fname(sym)}.json`, { at: Date.now(), src: d.src, d: d.s });
+  if (i && i.s.t.length > 1) put(`i/vn/${fname(sym)}.json`, { at: Date.now(), src: i.src, w: i.s });
+  return { p, ch: pc ? +((p - pc) / pc * 100).toFixed(2) : 0, src: d.src, ...(meta["vn:" + sym] || {}), d: tail(d.s, 35) };
 });
 
-// ---------- US prices (Nasdaq first; Yahoo is rate-limited from runners) ----------
+// ---------- US prices: daily closes from Nasdaq (CNBC fallback), intraday + live price from CNBC 5D ----------
 const NASDAQ_IDX = { "^GSPC": "SPX", "^IXIC": "COMP", "^DJI": "INDU" };
 const ETF = new Set(["SPY", "QQQ", "VOO"]);
-async function nasdaq(sym) {
+const etDay = s => new Date((s - 5 * 3600) * 1000).toISOString().slice(0, 10).replace(/-/g, "");
+async function nasdaq(sym, full) {
   const idx = NASDAQ_IDX[sym], s = idx || sym.replace("-", ".");
   const cls = idx ? "index" : ETF.has(sym) ? "etf" : "stocks";
-  const f = new Date((now - 370 * 86400) * 1000).toISOString().slice(0, 10), t = new Date(now * 1000).toISOString().slice(0, 10);
-  const r = await j(`https://api.nasdaq.com/api/quote/${encodeURIComponent(s)}/historical?assetclass=${cls}&fromdate=${f}&todate=${t}&limit=400`, 20000);
+  const f = new Date((now - (full ? 3700 : 60) * 86400) * 1000).toISOString().slice(0, 10), t = new Date(now * 1000).toISOString().slice(0, 10);
+  const r = await j(`https://api.nasdaq.com/api/quote/${encodeURIComponent(s)}/historical?assetclass=${cls}&fromdate=${f}&todate=${t}&limit=${full ? 9999 : 60}`, 30000);
   const rows = ((r.data && r.data.tradesTable && r.data.tradesTable.rows) || []).slice().reverse();
   const num = x => Number(String(x).replace(/[$,]/g, ""));
   const d = clean(rows.map(x => { const [m, dd, y] = x.date.split("/"); return Math.floor(Date.parse(`${y}-${m}-${dd}T21:00:00Z`) / 1000); }), rows.map(x => num(x.close)));
   if (d.t.length < 2) throw new Error("nasdaq empty");
-  return { s: d, p: d.c.at(-1), prev: d.c.at(-2) };
+  return d;
 }
 const CNBC = { "^GSPC": ".SPX", "^IXIC": ".IXIC", "^DJI": ".DJI" };
-async function cnbc(sym) {
-  const r = await j(`https://ts-api.cnbc.com/harmony/app/charts/1Y.json?symbol=${encodeURIComponent(CNBC[sym] || sym)}`);
+const cnbcSym = sym => CNBC[sym] || sym.replace("-", ".");
+async function cnbcDaily(sym, full) {
+  const r = await j(`https://ts-api.cnbc.com/harmony/app/charts/${full ? "10Y" : "1Y"}.json?symbol=${encodeURIComponent(cnbcSym(sym))}`);
   const bars = (r.barData && r.barData.priceBars) || [];
   const d = clean(bars.map(b => Math.floor(Number(b.tradeTimeinMills) / 1000)), bars.map(b => b.close));
   if (d.t.length < 2) throw new Error("cnbc empty");
-  return { s: d, p: d.c.at(-1), prev: d.c.at(-2) };
+  return d;
 }
-let yahooFails = 0;
+// Regular session only (09:30-16:00 ET; tradeTime is ET wall clock). Last session at full resolution, earlier ones every 15 min.
+async function cnbcIntraday(sym) {
+  const r = await j(`https://ts-api.cnbc.com/harmony/app/charts/5D.json?symbol=${encodeURIComponent(cnbcSym(sym))}`);
+  const bars = ((r.barData && r.barData.priceBars) || []).filter(b => { const hm = +String(b.tradeTime).slice(8, 12); return hm >= 930 && hm <= 1600 && Number(b.close) > 0; });
+  if (bars.length < 2) throw new Error("cnbc 5d empty");
+  const lastDay = String(bars.at(-1).tradeTime).slice(0, 8);
+  const keep = bars.filter(b => String(b.tradeTime).slice(0, 8) === lastDay || +String(b.tradeTime).slice(10, 12) % 15 === 0 || String(b.tradeTime).slice(8, 12) === "1600");
+  return { w: clean(keep.map(b => Math.floor(Number(b.tradeTimeinMills) / 1000)), keep.map(b => b.close)), day: lastDay };
+}
 const usSrc = {};
 const us = await pool([...US_IDX, ...US_STOCKS], 3, async sym => {
+  const full = HIST || !hasH("us", sym);
   const tries = sym.startsWith("^")
-    ? [["CNBC", () => cnbc(sym)], ["Nasdaq", () => nasdaq(sym)]]
-    : [["Nasdaq", () => nasdaq(sym)], ["Nasdaq", async () => { await sleep(1500); return nasdaq(sym); }],
-       ["Yahoo", async () => { if (yahooFails >= 4) throw 0; try { const y = await yahoo(sym, "1y", "1d"); yahooFails = 0; return y; } catch (e) { yahooFails++; throw e; } }],
-       ["CNBC", () => cnbc(sym)]];
+    ? [["CNBC", () => cnbcDaily(sym, full)], ["Nasdaq", () => nasdaq(sym, full)]]
+    : [["Nasdaq", () => nasdaq(sym, full)], ["Nasdaq", async () => { await sleep(1500); return nasdaq(sym, full); }], ["CNBC", () => cnbcDaily(sym, full)]];
   let d = null, src = "";
   for (const [s, f] of tries) { try { d = await f(); src = s; break; } catch (e) {} }
   if (!d) return null;
   usSrc[src] = (usSrc[src] || 0) + 1;
-  const p = d.p, pc = d.prev;
-  return { p, ch: pc ? +((p - pc) / pc * 100).toFixed(2) : 0, src, ...(meta["us:" + sym] || {}), d: d.s, i: null };
+  let w = null; try { w = await cnbcIntraday(sym); usSrc.intraday = (usSrc.intraday || 0) + 1; } catch (e) {}
+  // live price: last regular-session bar when that session is at least as new as the last daily close
+  const lastDaily = etDay(d.t.at(-1));
+  const live = w && w.day >= lastDaily;
+  const p = live ? w.w.c.at(-1) : d.c.at(-1), sessDay = live ? w.day : lastDaily;
+  let pc = 0; for (let k = d.t.length - 1; k >= 0; k--) if (etDay(d.t[k]) < sessDay) { pc = d.c[k]; break; }
+  if (full) put(`h/us/${fname(sym)}.json`, { at: Date.now(), src, d });
+  if (w) put(`i/us/${fname(sym)}.json`, { at: Date.now(), src: "CNBC", w: w.w });
+  return { p, ch: pc ? +((p - pc) / pc * 100).toFixed(2) : 0, src: live ? src + "+CNBC" : src, ...(meta["us:" + sym] || {}), d: tail(d, 35) };
 });
 
 // ---------- USD/VND: Vietcombank sell rate, open.er-api as fallback ----------
@@ -155,6 +186,6 @@ try { const r = await j("https://open.er-api.com/v6/latest/USD"); const v = Numb
 console.log("us sources", JSON.stringify(usSrc), "fx", JSON.stringify(fxr));
 console.log("vn", Object.keys(vn).length, "/", VN_IDX.length + VN.length, "us", Object.keys(us).length, "/", US_IDX.length + US_STOCKS.length);
 if (Object.keys(vn).length + Object.keys(us).length === 0) process.exit(1);
-const out = JSON.stringify({ at: Date.now(), fx: fxr || (prev && prev.fx) || null, uni, vn, us });
+const out = JSON.stringify({ at: Date.now(), v: 2, hAt: HIST ? Date.now() : prev.hAt, fx: fxr || (prev && prev.fx) || null, uni, vn, us });
 console.log("market.json bytes", out.length);
-writeFileSync("market.json", out);
+writeFileSync(`${OUT}/market.json`, out);
