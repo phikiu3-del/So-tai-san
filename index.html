@@ -1143,10 +1143,10 @@ async function savePrices(upd,fxUSD){
   if(S.db) await S.db.doc("config/prices").set(next);
   S.prices=next; persistLocal(); render();
 }
-function compact(arr){ // keep everything from last 48h, one point per day before that
-  const cut=Date.now()-2*864e5, byDay=new Map(), recent=[];
-  for(const p of arr){ if(p[0]>=cut) recent.push(p); else byDay.set(new Date(p[0]).toDateString(),p); }
-  return [...byDay.values(),...recent].sort((a,b)=>a[0]-b[0]).slice(-1500);
+function compact(arr){ // everything from the last 48h, one point per hour up to 30 days, one per day before that
+  const now=Date.now(), cut=now-2*864e5, cutH=now-30*864e5, bucket=new Map(), recent=[];
+  for(const p of arr){ if(p[0]>=cut) recent.push(p); else bucket.set(p[0]>=cutH?"h"+Math.floor(p[0]/36e5):"d"+new Date(p[0]).toDateString(),p); }
+  return [...bucket.values(),...recent].sort((a,b)=>a[0]-b[0]).slice(-3000);
 }
 async function recordHistory(){
   const now=Date.now(); const ids=[ALL,...pfList().map(p=>p.id)]; const series={...(S.history.series||{})};
@@ -1165,11 +1165,12 @@ async function rebuildHistory(){
   try{
     const txs=Object.values(S.txs).map(t=>({...t,_t:txTime(t)})).sort((a,b)=>a._t-b._t);
     const now=Date.now();
-    if(!txs.length){ S.history={series:{},v:3,at:now}; persistLocal(); render(); return; }
+    if(!txs.length){ S.history={series:{},v:4,at:now}; persistLocal(); render(); return; }
     const t0=Math.min(txs[0]._t,now-36e5);
+    // daily before the last 30 days, hourly inside them, every 15 min in the last 24h (a sparse grid drew big straight "V" lines)
     const grid=[]; const d=new Date(t0); d.setHours(23,59,0,0);
-    while(d.getTime()<now-2*864e5){ grid.push(d.getTime()); d.setDate(d.getDate()+1); }
-    for(let h=Math.ceil(Math.max(t0,now-48*36e5)/36e5)*36e5; h<now-24*36e5; h+=36e5) grid.push(h);
+    while(d.getTime()<now-30*864e5){ grid.push(d.getTime()); d.setDate(d.getDate()+1); }
+    for(let h=Math.ceil(Math.max(t0,now-30*864e5)/36e5)*36e5; h<now-24*36e5; h+=36e5) grid.push(h);
     for(let h=Math.ceil(Math.max(t0,now-24*36e5)/9e5)*9e5; h<now; h+=9e5) grid.push(h);
     const span=(now-t0)/864e5, longDays=span<=30?30:span<=90?90:span<=365?365:0;
     const keys=new Map(); txs.forEach(t=>{ if(t.assetType!=="cash") keys.set(key(t.assetType,t.symbol),{type:t.assetType,sym:String(t.symbol).toUpperCase()}); });
@@ -1182,7 +1183,9 @@ async function rebuildHistory(){
       if(pts.length&&cur&&cur.price>0){ const r=pts[pts.length-1].v*fx(type==="stock"?"VND":"USD")/(cur.price*fx(cur.ccy)); if(r>2||r<0.5) return; }
       if(pts.length) hist[k]={ccy:type==="stock"?"VND":"USD",pts};
     }));
-    const at=(pts,t)=>{ let lo=0,hi=pts.length-1; if(t<pts[0].t) return pts[0].v; while(lo<hi){ const m=(lo+hi+1)>>1; if(pts[m].t<=t) lo=m; else hi=m-1; } return pts[lo].v; };
+    // linear interpolation between candles, so 4h/daily data doesn't turn into stairs on the hourly grid
+    const at=(pts,t)=>{ let lo=0,hi=pts.length-1; if(t<=pts[0].t) return pts[0].v; if(t>=pts[hi].t) return pts[hi].v; while(lo<hi){ const m=(lo+hi+1)>>1; if(pts[m].t<=t) lo=m; else hi=m-1; }
+      const a=pts[lo], b=pts[lo+1]; return b&&b.t>a.t&&b.t-a.t<=6*36e5?a.v+(b.v-a.v)*(t-a.t)/(b.t-a.t):a.v; };
     function priceAt(row,t,upTo){
       if(row.type==="cash") return fx(row.symbol);
       const k=key(row.type,row.symbol), h=hist[k];
@@ -1206,7 +1209,7 @@ async function rebuildHistory(){
       const c=compute(id); arr.push([now,Math.round(c.value),Math.round(c.value-c.total)]);
       series[id]=compact(arr);
     }
-    S.history={series,v:3,at:now};
+    S.history={series,v:4,at:now};
     if(S.db){ try{ await S.db.doc("config/history").set({series}); }catch(e){} }
     persistLocal(); render();
   } finally { rebuilding=false; }
@@ -1770,7 +1773,7 @@ function purgeExamples(){
 (function(){ const sv=ls.get("sts.local",null); if(validSnap(sv)) applySnap(sv); purgeExamples(); try{ preloadLogos(); }catch(e){} })();
 showView(S.viewTab);
 setTimeout(()=>{ const miss=[...new Set(Object.values(S.txs).filter(t=>t.assetType==="crypto").map(t=>String(t.symbol).toUpperCase()))].filter(x=>!(M.crypto&&M.crypto.rows||[]).some(r=>!r.x&&String(r.sym).toUpperCase()===x)); miss.forEach(x=>cgSearch(x).then(()=>render())); },3000);
-if(S.history?.v!==3||Date.now()-(S.history?.at||0)>6*36e5) scheduleRebuild(2500);
+if(S.history?.v!==4||Date.now()-(S.history?.at||0)>6*36e5) scheduleRebuild(2500);
 liveStart();
 (async()=>{
   try{ navigator.storage&&navigator.storage.persist&&navigator.storage.persist(); }catch(e){}

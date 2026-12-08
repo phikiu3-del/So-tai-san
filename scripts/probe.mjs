@@ -1,4 +1,0 @@
-const g=async u=>{ try{ const r=await fetch(u,{headers:{"user-agent":"Mozilla/5.0"}}); const t=await r.text(); console.log("##",r.status,u); return t; }catch(e){ console.log("## ERR",u,e.message); return ""; } };
-for (const host of ["https://data-api.binance.vision","https://api.binance.com"]) for (const s of ["GRAM","TON","ETH","BTC"]) for (const [iv,lim] of [["4h",30],["1h",120]]) {
-  const t=await g(`${host}/api/v3/klines?symbol=${s}USDT&interval=${iv}&limit=${lim}`); try{ const j=JSON.parse(t); console.log(s,iv,j.length,j.map(k=>new Date(k[0]).toISOString().slice(5,13)+"="+(+k[4]).toPrecision(5)).join(" ")); }catch(e){ console.log(t.slice(0,200)); } }
-const s=await g("https://api.coingecko.com/api/v3/search?query=GRAM"); try{ console.log(JSON.parse(s).coins.slice(0,6).map(c=>[c.id,c.symbol,c.name,c.market_cap_rank].join("|")).join("\n")); }catch(e){ console.log(s.slice(0,300)); }
