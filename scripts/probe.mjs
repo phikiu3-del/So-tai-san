@@ -1,0 +1,9 @@
+const UA = { "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15", accept: "application/json" };
+async function g(u){ const t0=Date.now(); try{ const r=await fetch(u,{headers:UA}); const s=await r.text(); console.log("\n##",r.status,Date.now()-t0+"ms",s.length,u); return s; }catch(e){ console.log("\n## ERR",u,e.message); return ""; } }
+const show=(s,n=600)=>console.log(s.slice(0,n));
+for (const p of ["5D","1D","5Y","ALL","10Y"]) { const s=await g(`https://ts-api.cnbc.com/harmony/app/charts/${p}.json?symbol=AAPL`); try{ const j=JSON.parse(s); const b=j.barData.priceBars; console.log(p,"bars",b.length,JSON.stringify(b.slice(0,2)),JSON.stringify(b.slice(-3)), JSON.stringify(Object.keys(j.barData)), JSON.stringify(j.barData.priceBars.length&&Object.keys(j))); }catch(e){ show(s); } }
+show(await g("https://api.nasdaq.com/api/quote/AAPL/chart?assetclass=stocks"),800);
+const h=await g("https://api.nasdaq.com/api/quote/AAPL/historical?assetclass=stocks&fromdate=2010-01-01&todate=2026-12-08&limit=9999"); try{ const r=JSON.parse(h).data.tradesTable.rows; console.log("nasdaq rows",r.length,JSON.stringify(r[0]),JSON.stringify(r.at(-1))); }catch(e){show(h);}
+const dn=await g(`https://services.entrade.com.vn/chart-api/v2/ohlcs/stock?resolution=1D&symbol=FPT&from=946684800&to=${Math.floor(Date.now()/1000)}`); try{ const j=JSON.parse(dn); console.log("dnse daily",j.t.length,j.t[0]); }catch(e){show(dn);}
+const ix=await g(`https://ts-api.cnbc.com/harmony/app/charts/5D.json?symbol=.SPX`); try{ const b=JSON.parse(ix).barData.priceBars; console.log("spx5d",b.length,JSON.stringify(b.slice(-2))); }catch(e){show(ix);}
+const q=await g(`https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=AAPL|NVDA|BRK.B&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json&events=1`); show(q,1500);
