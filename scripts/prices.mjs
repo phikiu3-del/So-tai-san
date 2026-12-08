@@ -149,7 +149,10 @@ async function cnbcIntraday(sym) {
   const bars = ((r.barData && r.barData.priceBars) || []).filter(b => { const hm = +String(b.tradeTime).slice(8, 12); return hm >= 930 && hm <= 1600 && Number(b.close) > 0; });
   if (bars.length < 2) throw new Error("cnbc 5d empty");
   const lastDay = String(bars.at(-1).tradeTime).slice(0, 8);
-  const keep = bars.filter(b => String(b.tradeTime).slice(0, 8) === lastDay || +String(b.tradeTime).slice(10, 12) % 15 === 0 || String(b.tradeTime).slice(8, 12) === "1600");
+  let lastKept = 0; // bars come every ~5 min at odd minutes, so thin earlier sessions by elapsed time
+  const keep = bars.filter((b, k) => { const t = Number(b.tradeTimeinMills), sameDay = String(b.tradeTime).slice(0, 8) === lastDay;
+    const nextDay = k + 1 < bars.length && String(bars[k + 1].tradeTime).slice(0, 8) !== String(b.tradeTime).slice(0, 8);
+    if (sameDay || nextDay || t - lastKept >= 14 * 60e3) { lastKept = t; return true; } return false; });
   return { w: clean(keep.map(b => Math.floor(Number(b.tradeTimeinMills) / 1000)), keep.map(b => b.close)), day: lastDay };
 }
 const usSrc = {};
