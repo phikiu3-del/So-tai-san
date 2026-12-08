@@ -966,7 +966,7 @@ async function priceHistory(type,sym,days){
     if(["USDT","USDC","FDUSD","DAI"].includes(sym)) pts=[{t:Date.now()-Math.max(days,1)*864e5,v:1},{t:Date.now(),v:1}];
     else{ const [iv,lim]={1:["15m",96],7:["1h",168],30:["4h",180],90:["1d",90],365:["1d",365],0:["1w",1000]}[days];
       for(const host of ["https://data-api.binance.vision","https://api.binance.com"]){
-        try{ const j=await getJSON(`${host}/api/v3/klines?symbol=${encodeURIComponent(sym)}USDT&interval=${iv}&limit=${lim}`); if(Array.isArray(j)&&j.length){ pts=j.map(k=>({t:k[6],v:Number(k[4])})); break; } }catch(e){}
+        try{ const j=await getJSON(`${host}/api/v3/klines?symbol=${encodeURIComponent(sym)}USDT&interval=${iv}&limit=${lim}`); if(Array.isArray(j)&&j.length){ { const n=Date.now(); pts=j.map(k=>({t:Math.min(k[6]+1,n),v:Number(k[4])})); } break; } }catch(e){}
       }
       if(!pts){ try{ const s=await getJSON(`https://api.coingecko.com/api/v3/search?query=${encodeURIComponent(sym)}`); const c=bestCg(s.coins,sym);
         if(c){ const j=await getJSON(`https://api.coingecko.com/api/v3/coins/${encodeURIComponent(c.id)}/market_chart?vs_currency=usd&days=${days||"max"}`); if(j&&j.prices&&j.prices.length) pts=j.prices.map(p=>({t:p[0],v:p[1]})); } }catch(e){} }
@@ -1068,7 +1068,9 @@ function assetSheet(k,info){
     if(!pts||pts.length<2){ el.innerHTML=`<div class="hint">${navigator.onLine?"Không tải được biểu đồ cho mã này.":"Cần có mạng để xem biểu đồ."}</div>`; return; }
     const ptsLive=pts.slice(); if(r.p.known&&r.p.price>0&&Date.now()-ptsLive[ptsLive.length-1].t<3*864e5) ptsLive[ptsLive.length-1]={t:ptsLive[ptsLive.length-1].t,v:pts[pts.length-1].v};
     const vc=view(); drawOpts={fmt:v=>vc==="VND"?(v>=1e6?(v/1e6).toLocaleString("vi-VN",{maximumFractionDigits:2})+" tr":nf0.format(v)):v.toLocaleString("en-US",{maximumFractionDigits:v<1?4:v<100?2:0}),ref:avgNative>0?avgNative*K():null,marks};
-    if(r.p.known&&r.p.price>0&&range<=7) ptsLive.push({t:Math.max(Date.now(),ptsLive[ptsLive.length-1].t+1),v:r.p.price});
+    // Live price as the last point: always for crypto (24/7); for stocks only while the session is running, otherwise the line would stretch flat over the night.
+    const lastT=ptsLive[ptsLive.length-1].t;
+    if(r.p.known&&r.p.price>0&&range<=7&&(r.type==="crypto"||Date.now()-lastT<30*60e3)) ptsLive.push({t:Math.max(Date.now(),lastT+1),v:r.p.price});
     lastPts=ptsLive; redraw();
   }
   q("ap_range").onclick=e=>{ const b=e.target.closest("[data-r]"); if(!b) return; range=Number(b.dataset.r); ls.set("sts.arange",range); load(); };
@@ -1291,9 +1293,28 @@ function relayPts(e,days){
   if(!days) return d;
   const from=Date.now()-days*864e5; const r=d.filter(p=>p.t>=from); return r.length>1?r:d.slice(-Math.max(2,days));
 }
+// v2 relay: per-symbol files next to market.json. i/<mk>/<sym>.json = last ~5 sessions intraday, h/<mk>/<sym>.json = full daily history.
+const RAW="https://raw.githubusercontent.com/phikiu3-del/So-tai-san/data/", relayFiles=new Map();
+function relayFile(path,maxAge){ const hit=relayFiles.get(path); if(hit&&Date.now()-hit.at<maxAge) return hit.p;
+  const p=getJSON(RAW+path+"?t="+Math.floor(Date.now()/maxAge),12000).catch(()=>{ relayFiles.delete(path); return null; }); relayFiles.set(path,{at:Date.now(),p}); return p; }
+const toPts=o=>o&&o.t?o.t.map((t,i)=>({t:t*1000,v:o.c[i]})):[];
+// last trading session = points after the last gap longer than 3 hours (VN lunch break is 1.5h)
+function lastSessionPts(pts){ for(let k=pts.length-1;k>0;k--) if(pts[k].t-pts[k-1].t>3*36e5) return pts.slice(k); return pts; }
+async function relayPtsV2(mk,sym,e,days){
+  const d=toPts(e.d), f=fname=>`${fname}/${mk}/${sym.replace(/\^/g,"_")}.json`;
+  if(days==="spark") return d.slice(-25);
+  if(days===1||days===7){ const w=toPts((await relayFile(f("i"),120e3))?.w);
+    if(w.length>1){ if(days===1) return lastSessionPts(w); const from=Date.now()-7*864e5, r=w.filter(p=>p.t>=from); return r.length>1?r:w; }
+    return days===1?d.slice(-2):d.filter(p=>p.t>=Date.now()-8*864e5); }
+  let all=d;
+  if(days!==30){ const h=toPts((await relayFile(f("h"),30*60e3))?.d); if(h.length>1){ const t0=d.length?d[0].t:Infinity; all=h.filter(p=>p.t<t0).concat(d); } }
+  if(!days) return all;
+  const from=Date.now()-days*864e5, r=all.filter(p=>p.t>=from); return r.length>1?r:all.slice(-Math.max(2,days));
+}
 async function relayGet(mk,sym,days){
   const j=await relay(); const e=j&&j[mk]&&j[mk][sym]; if(!e||Date.now()-j.at>3*864e5) return null;
-  const pts=relayPts(e,days); if(pts.length<2) return null;
+  const pts=j.v>=2?await relayPtsV2(mk,sym,e,days):relayPts(e,days); if(pts.length<2) return null;
+  if(j.v>=2&&(days===1||days===7)) return {pts,price:e.p,ch:e.ch,src:e.src};
   // keep the latest price at the end of daily series
   if(days!==1&&e.p&&pts.length) pts[pts.length-1]={t:pts[pts.length-1].t,v:e.p};
   return {pts,price:e.p,ch:e.ch,src:e.src};

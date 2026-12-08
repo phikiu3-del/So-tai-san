@@ -136,8 +136,8 @@ async function nasdaq(sym, full) {
 }
 const CNBC = { "^GSPC": ".SPX", "^IXIC": ".IXIC", "^DJI": ".DJI" };
 const cnbcSym = sym => CNBC[sym] || sym.replace("-", ".");
-async function cnbcDaily(sym, full) {
-  const r = await j(`https://ts-api.cnbc.com/harmony/app/charts/${full ? "10Y" : "1Y"}.json?symbol=${encodeURIComponent(cnbcSym(sym))}`);
+async function cnbcDaily(sym) {
+  const r = await j(`https://ts-api.cnbc.com/harmony/app/charts/1Y.json?symbol=${encodeURIComponent(cnbcSym(sym))}`);
   const bars = (r.barData && r.barData.priceBars) || [];
   const d = clean(bars.map(b => Math.floor(Number(b.tradeTimeinMills) / 1000)), bars.map(b => b.close));
   if (d.t.length < 2) throw new Error("cnbc empty");
@@ -156,16 +156,16 @@ const usSrc = {};
 const us = await pool([...US_IDX, ...US_STOCKS], 3, async sym => {
   const full = HIST || !hasH("us", sym);
   const tries = sym.startsWith("^")
-    ? [["CNBC", () => cnbcDaily(sym, full)], ["Nasdaq", () => nasdaq(sym, full)]]
-    : [["Nasdaq", () => nasdaq(sym, full)], ["Nasdaq", async () => { await sleep(1500); return nasdaq(sym, full); }], ["CNBC", () => cnbcDaily(sym, full)]];
+    ? (full ? [["Nasdaq", () => nasdaq(sym, true)], ["CNBC", () => cnbcDaily(sym)]] : [["CNBC", () => cnbcDaily(sym)], ["Nasdaq", () => nasdaq(sym, false)]])
+    : [["Nasdaq", () => nasdaq(sym, full)], ["Nasdaq", async () => { await sleep(1500); return nasdaq(sym, full); }], ["CNBC", () => cnbcDaily(sym)]];
   let d = null, src = "";
   for (const [s, f] of tries) { try { d = await f(); src = s; break; } catch (e) {} }
   if (!d) return null;
   usSrc[src] = (usSrc[src] || 0) + 1;
   let w = null; try { w = await cnbcIntraday(sym); usSrc.intraday = (usSrc.intraday || 0) + 1; } catch (e) {}
-  // live price: last regular-session bar when that session is at least as new as the last daily close
+  // live price: last regular-session bar while that session has no daily close yet (once it closes, the official close wins)
   const lastDaily = etDay(d.t.at(-1));
-  const live = w && w.day >= lastDaily;
+  const live = w && w.day > lastDaily;
   const p = live ? w.w.c.at(-1) : d.c.at(-1), sessDay = live ? w.day : lastDaily;
   let pc = 0; for (let k = d.t.length - 1; k >= 0; k--) if (etDay(d.t[k]) < sessDay) { pc = d.c[k]; break; }
   if (full) put(`h/us/${fname(sym)}.json`, { at: Date.now(), src, d });
