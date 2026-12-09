@@ -397,6 +397,57 @@ html,body,button,a,input,label{touch-action:manipulation}
 @media (max-width:360px){.listhead,.row{grid-template-columns:minmax(0,1fr) 88px 104px!important}}
 
 .listhead .sort.fixed::after{display:none}
+/* Cài đặt: native iOS grouped settings page */
+.setp{z-index:45;font-family:var(--f-ios);background:var(--bg);-webkit-font-smoothing:antialiased}
+@media (prefers-reduced-motion:no-preference){.setp{animation:spush .28s cubic-bezier(.2,.8,.2,1)}@keyframes spush{from{transform:translateX(100%)}}}
+.snav{position:sticky;top:0;z-index:2;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:calc(6px + env(safe-area-inset-top,0px)) 16px 6px;min-height:calc(44px + env(safe-area-inset-top,0px));background:transparent;transition:background .2s}
+.setp.scrolled .snav{background:var(--ios-glass);backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);box-shadow:0 .5px 0 var(--ios-edge)}
+.snavt{font-size:17px;font-weight:600;opacity:0;transition:opacity .2s}
+.setp.scrolled .snavt{opacity:1}
+.sdone{justify-self:end;color:var(--ios-blue);font-size:17px;font-weight:600;padding:8px 4px}
+.sbody{max-width:600px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-right,0px)) calc(40px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.slarge{font-size:34px;font-weight:700;letter-spacing:.01em;margin:2px 4px 14px}
+.sgrp{background:var(--surface);border-radius:12px;overflow:hidden}
+.scard{display:flex;align-items:center;gap:14px;padding:14px 16px}
+.sapp{width:56px;height:56px;border-radius:13px;flex:none}
+.scard b{display:block;font-size:19px;font-weight:600}
+.scard span{font-size:13px;color:var(--ios-gray)}
+.shd{font-size:13px;text-transform:uppercase;letter-spacing:.02em;color:var(--ios-gray);margin:26px 16px 7px}
+.sft{font-size:13px;line-height:1.35;color:var(--ios-gray);margin:7px 16px 0}
+.sgap{margin-top:34px}
+.srow{display:flex;align-items:center;gap:14px;width:100%;min-height:52px;padding:9px 16px;text-align:left;position:relative;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.srow+.srow,.srow+input+.srow{border-top:0}
+.srow:not(:first-child)::before{content:"";position:absolute;top:0;right:0;left:59px;height:.5px;background:var(--line)}
+.srow.stack:not(:first-child)::before{left:59px}
+button.srow:active,label.srow:active{background:var(--ios-sel)}
+div.srow{cursor:default}
+.sic{width:29px;height:29px;border-radius:7px;display:grid;place-items:center;flex:none}
+.sic svg{width:18px;height:18px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.stx{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.stx b{font-size:17px;font-weight:400}
+.stx span{font-size:13px;color:var(--ios-gray)}
+.stx span.warn{color:#FF9F0A}
+.chev{width:16px;height:16px;flex:none;fill:none;stroke:var(--ios-gray);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;opacity:.7}
+.srow.stack{flex-direction:column;align-items:stretch;gap:10px;padding:12px 16px 14px}
+.srh{display:flex;align-items:center;gap:14px}
+.srh b{font-size:17px;font-weight:400}
+.sseg{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;background:var(--raised);border-radius:9px;padding:2px;margin-left:43px}
+.sseg button{padding:7px 4px;border-radius:7px;font-size:14px;font-weight:500;color:var(--fg);transition:background .2s}
+.sseg button[aria-pressed="true"]{background:color-mix(in srgb,var(--fg) 22%,var(--surface));font-weight:600;box-shadow:0 2px 6px rgba(0,0,0,.18)}
+:root[data-theme="light"] .sseg button[aria-pressed="true"]{background:#fff}
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]) .sseg button[aria-pressed="true"]{background:#fff}}
+.sw{appearance:none;-webkit-appearance:none;flex:none;width:51px;height:31px;border-radius:999px;background:var(--raised);position:relative;cursor:pointer;transition:background .25s;margin:0}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 3px 8px rgba(0,0,0,.15),0 1px 1px rgba(0,0,0,.16);transition:transform .25s cubic-bezier(.3,1.2,.5,1)}
+.sw:checked{background:#30D158}
+.sw:checked::after{transform:translateX(20px)}
+.slist{background:var(--raised)}.slist .srow{min-height:56px}
+.bkbar{position:fixed;z-index:31;left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));bottom:calc(84px + env(safe-area-inset-bottom,0px));max-width:500px;margin:0 auto;display:flex;align-items:center;gap:10px;padding:10px 10px 10px 12px;border-radius:16px;font-family:var(--f-ios);background:var(--ios-glass);backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);box-shadow:inset 0 0 0 .5px var(--ios-edge),0 8px 24px rgba(0,0,0,.3)}
+html.navgap .bkbar{bottom:82px}
+.bkt{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}
+.bkt b{font-size:15px;font-weight:600}
+.bkt span{font-size:12px;color:var(--ios-gray)}
+.bkl{color:var(--ios-gray);font-size:14px;padding:8px 4px}
+.bks{background:var(--ios-blue);color:#fff;font-size:15px;font-weight:600;padding:8px 14px;border-radius:999px}
 </style>
 </head>
 <body>
@@ -482,6 +533,7 @@ html,body,button,a,input,label{touch-action:manipulation}
   <div class="range stRange" id="stRange" style="grid-template-columns:repeat(4,1fr)"><button data-r="30">1 tháng</button><button data-r="90">3 tháng</button><button data-r="365">1 năm</button><button data-r="0">Tất cả</button></div>
   <div id="stBody" style="display:flex;flex-direction:column;gap:14px"></div>
 </div>
+<div class="bkbar" id="bkBar" hidden role="status"><span class="sic" style="background:#FF375F"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><div class="bkt"><b>Sao lưu cuối ngày</b><span>Có thay đổi chưa lưu ra file</span></div><button id="bkLater" class="bkl">Để sau</button><button id="bkSave" class="bks">Lưu file</button></div>
 <nav class="bnav" aria-label="Điều hướng chính">
   <button data-nav="market"><svg viewBox="0 0 24 24"><path d="M3 17l5-6 4 4 8-9"/><path d="M14 6h6v6"/></svg>Thị trường</button>
   <button data-nav="stats"><svg viewBox="0 0 24 24"><path d="M4 20V10h4v10z"/><path d="M10 20V4h4v16z"/><path d="M16 20v-7h4v7z"/></svg>Thống kê</button>
@@ -712,7 +764,7 @@ function renderTx(){
 let overlay=null;
 function closeSheet(){ if(overlay){overlay.remove();overlay=null;} }
 function openSheet(html,onMount){ closeSheet(); overlay=document.createElement("div"); overlay.className="overlay"; overlay.innerHTML=`<div class="sheet" role="dialog" aria-modal="true">${html}</div>`; overlay.addEventListener("click",e=>{if(e.target===overlay)closeSheet();}); document.body.appendChild(overlay); onMount&&onMount(overlay.querySelector(".sheet")); }
-document.addEventListener("keydown",e=>{if(e.key==="Escape"){ if(overlay) closeSheet(); else if(txPage) return; else closeAsset(); }});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"){ if(overlay) closeSheet(); else if(setPage) closeSettings(); else if(txPage) return; else closeAsset(); }});
 function toast(m){const t=document.createElement("div");t.className="toast";t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2200);}
 function num(s){ s=String(s??"").trim().replace(/\s/g,""); if(!s) return NaN; if(/,\d{1,8}$/.test(s)&&!/\.\d+,/.test(s)&&!/,\d{3}$/.test(s)) s=s.replace(/\./g,"").replace(",","."); else if(/^\d{1,3}(\.\d{3})+$/.test(s)) s=s.replace(/\./g,""); else s=s.replace(/,/g,""); return Number(s); }
 function writeError(e){ const c=e&&e.code; if(c==="invalid_argument") return "Không có quyền sửa dữ liệu này"; if(c==="quota_exceeded") return "Bộ nhớ đã đầy"; return "Chưa lưu được, thử lại sau ít giây"; }
@@ -1151,12 +1203,13 @@ function pfSheet(){
 /* ---------- data writes ---------- */
 const idb={p:null,open(){return this.p||(this.p=new Promise((res,rej)=>{try{const r=indexedDB.open("sotaisan",1);r.onupgradeneeded=()=>r.result.createObjectStore("kv");r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}}))},
   async get(k){const db=await this.open();return new Promise((res,rej)=>{const q=db.transaction("kv").objectStore("kv").get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})},
-  async set(k,v){const db=await this.open();return new Promise((res,rej)=>{const t=db.transaction("kv","readwrite");t.objectStore("kv").put(v,k);t.oncomplete=()=>res(true);t.onerror=()=>rej(t.error)})}};
+  async set(k,v){const db=await this.open();return new Promise((res,rej)=>{const t=db.transaction("kv","readwrite");t.objectStore("kv").put(v,k);t.oncomplete=()=>res(true);t.onerror=()=>rej(t.error)})},
+  async del(k){const db=await this.open();return new Promise((res,rej)=>{const t=db.transaction("kv","readwrite");t.objectStore("kv").delete(k);t.oncomplete=()=>res(true);t.onerror=()=>rej(t.error)})}};
 function snapshot(){ return {app:"so-tai-san",schema:1,at:Date.now(),portfolios:S.portfolios,txs:S.txs,prices:S.prices,history:S.history}; }
 function validSnap(d){ return d&&typeof d==="object"&&d.app==="so-tai-san"&&d.txs&&typeof d.txs==="object"; }
 function applySnap(d){ S.portfolios=d.portfolios||{}; S.txs=d.txs||{}; S.prices=d.prices||{symbols:{},fx:{USD:26300}}; if(!S.prices.fx) S.prices.fx={USD:26300}; S.history=d.history||{series:{}}; }
 let mirrorT;
-function persistLocal(){ const snap=snapshot(); ls.set("sts.local",snap); ls.set("sts.savedAt",snap.at); clearTimeout(mirrorT); mirrorT=setTimeout(()=>idb.set("live",snap).catch(()=>{}),300); }
+function persistLocal(){ const snap=snapshot(); ls.set("sts.local",snap); ls.set("sts.savedAt",snap.at); clearTimeout(mirrorT); mirrorT=setTimeout(()=>idb.set("live",snap).catch(()=>{}),300); autoBackupTick(); }
 async function savePf(id,body){ if(S.db) await S.db.collection("portfolios").doc(id).set(body); S.portfolios[id]=body; persistLocal(); }
 async function saveTx(id,rec){
   id=id||("t"+Date.now().toString(36)+Math.random().toString(36).slice(2,6));
@@ -1263,42 +1316,112 @@ function fileName(){ const d=new Date(); return `so-tai-san-sao-luu-${d.toLocale
 async function backupFile(){
   const name=fileName(), blob=new Blob([JSON.stringify(snapshot())],{type:"application/json"});
   let f=null; try{ f=new File([blob],name,{type:"application/json"}); }catch(e){}
-  if(f&&navigator.canShare&&navigator.canShare({files:[f]})){ try{ await navigator.share({files:[f],title:name}); ls.set("sts.backupAt",Date.now()); return; }catch(e){ if(e&&e.name==="AbortError") return; } }
+  if(f&&navigator.canShare&&navigator.canShare({files:[f]})){ try{ await navigator.share({files:[f],title:name}); ls.set("sts.backupAt",Date.now()); ls.set("sts.bkSig",dataSig()); autoBackupTick(); return; }catch(e){ if(e&&e.name==="AbortError") return; } }
   const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();},1000);
-  ls.set("sts.backupAt",Date.now()); toast("Đã lưu file sao lưu");
+  ls.set("sts.backupAt",Date.now()); ls.set("sts.bkSig",dataSig()); autoBackupTick(); toast("Đã lưu file sao lưu");
 }
 function restoreFile(file){
   const r=new FileReader();
   r.onload=()=>{ try{ const d=JSON.parse(r.result); if(!validSnap(d)) throw 0;
-      idb.set("before-restore",snapshot()).catch(()=>{}); applySnap(d); persistLocal(); closeSheet(); render(); scheduleRebuild(300); toast(`Đã khôi phục ${Object.keys(S.txs).length} giao dịch`);
+      idb.set("before-restore",snapshot()).catch(()=>{}); applySnap(d); persistLocal(); closeSheet(); closeSettings(); render(); scheduleRebuild(300); toast(`Đã khôi phục ${Object.keys(S.txs).length} giao dịch`);
     }catch(e){ toast("File này không phải bản sao lưu Sổ Tài Sản"); } };
   r.readAsText(file);
 }
 function settingsSheet(){
-  const at=ls.get("sts.backupAt",0);
-  openSheet(`<h3>Cài đặt</h3>
-    <div class="pfl">
-      <button class="it" id="s_backup"><b>Sao lưu ra file</b><span class="v">${at?"lần cuối "+esc(new Date(at).toLocaleDateString("vi-VN")):"chưa sao lưu"}</span></button>
-      <label class="it" style="cursor:pointer"><b>Khôi phục từ file</b><span class="v">chọn file .json</span><input type="file" id="s_restore" accept="application/json,.json" hidden></label>
-      <div class="it"><b>Tiền tệ</b><div class="seg3 mini" id="s_ccy" style="margin-left:auto">${VIEWS.map(c=>`<button data-c="${c}" aria-pressed="${c===view()}">${c==="VND"?"VNĐ":c==="KRW"?"Won":"USD"}</button>`).join("")}</div></div>
-      <button class="it" id="s_theme"><b>Giao diện</b><span class="v" id="s_themeV"></span></button>
-      <button class="it" id="s_wipe" style="color:var(--down)"><b>Xóa toàn bộ dữ liệu trên máy này</b></button>
+  closeSettings(); closeSheet();
+  const at=ls.get("sts.backupAt",0), nTx=Object.keys(S.txs).length, nPf=pfList().length;
+  const ago=at?Math.floor((Date.now()-at)/864e5):-1;
+  const bkSub=at?(ago<=0?"Hôm nay":ago===1?"Hôm qua":ago+" ngày trước")+" · "+new Date(at).toLocaleDateString("vi-VN"):"Chưa sao lưu lần nào";
+  const bkWarn=!at||ago>14;
+  const I=(c,p)=>`<span class="sic" style="background:${c}"><svg viewBox="0 0 24 24">${p}</svg></span>`;
+  const CHEV='<svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>';
+  const TH=[["auto","Theo máy"],["dark","Tối"],["light","Sáng"]];
+  const pg=document.createElement("div"); pg.className="apage setp"; setPage=pg;
+  pg.innerHTML=`<div class="snav"><span></span><b class="snavt">Cài đặt</b><button class="sdone" id="s_close">Xong</button></div>
+  <div class="sbody">
+    <h2 class="slarge">Cài đặt</h2>
+    <div class="sgrp scard"><img src="icon-192.png" alt="" class="sapp"><div><b>Sổ Tài Sản</b><span>${nTx} giao dịch · ${nPf} danh mục</span></div></div>
+
+    <div class="shd">Sao lưu</div>
+    <div class="sgrp">
+      <button class="srow" id="s_backup">${I("#0A84FF",'<path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>')}<span class="stx"><b>Sao lưu ra file</b><span class="${bkWarn?"warn":""}">${esc(bkSub)}</span></span>${CHEV}</button>
+      <label class="srow" for="s_restore">${I("#30B158",'<path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>')}<span class="stx"><b>Khôi phục từ file</b><span>Chọn file .json đã sao lưu</span></span>${CHEV}</label>
+      <input type="file" id="s_restore" accept="application/json,.json" hidden>
     </div>
-    <p class="foot" style="margin-top:14px">Dữ liệu chỉ nằm trong trình duyệt của máy này. Thêm app ra màn hình chính (Safari: Chia sẻ → Thêm vào MH chính) để dùng như app thật, và sao lưu ra file thường xuyên.</p>
-    <div class="actions"><button class="btn" id="s_close">Đóng</button></div>`,
-  sh=>{
-    const q=id=>sh.querySelector("#"+id);
-    const TH={auto:"Theo máy",dark:"Tối",light:"Sáng"}; const showTh=()=>q("s_themeV").textContent=TH[ls.get("sts.theme","dark")];
-    showTh();
-    q("s_theme").onclick=()=>{ const k=Object.keys(TH); const n=k[(k.indexOf(ls.get("sts.theme","dark"))+1)%3]; ls.set("sts.theme",n); applyTheme(); showTh(); };
-    q("s_close").onclick=closeSheet;
-    q("s_ccy").onclick=e=>{ const b=e.target.closest("[data-c]"); if(!b) return; setView(b.dataset.c); sh.querySelectorAll("#s_ccy button").forEach(x=>x.setAttribute("aria-pressed",x===b)); };
-    q("s_backup").onclick=backupFile;
-    q("s_restore").onchange=e=>{ const f=e.target.files&&e.target.files[0]; if(f) restoreFile(f); };
-    let armed=false; q("s_wipe").onclick=()=>{ if(!armed){ armed=true; q("s_wipe").querySelector("b").textContent="Bấm lần nữa để xóa hết (không hoàn tác được)"; return; }
-      idb.set("before-wipe",snapshot()).catch(()=>{}); applySnap({}); persistLocal(); closeSheet(); render(); toast("Đã xóa dữ liệu"); };
+    <div class="sft">Dữ liệu chỉ nằm trong trình duyệt của máy này. Bấm Sao lưu → chọn “Lưu vào Tệp” (hoặc iCloud Drive) để có file ngoài app.</div>
+
+    <div class="shd">Tự động</div>
+    <div class="sgrp">
+      <label class="srow" for="s_auto">${I("#FF375F",'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')}<span class="stx"><b>Sao lưu cuối ngày</b><span>Từ 20 giờ, nếu có thay đổi</span></span><input type="checkbox" class="sw" id="s_auto" ${autoBkOn()?"checked":""}></label>
+      <button class="srow" id="s_autos">${I("#64D2FF",'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 8v4l3 2"/>')}<span class="stx"><b>Bản lưu tự động trên máy</b><span id="s_autosV">7 ngày gần nhất</span></span>${CHEV}</button>
+    </div>
+    <div class="sft">Mỗi ngày app tự giữ 1 bản sao trong máy (7 ngày gần nhất). Từ 20 giờ, app hiện nút “Lưu file” để bạn chạm 1 lần là lưu ra Tệp. iPhone không cho web app tự ghi file mà không có cái chạm của bạn.</div>
+
+    <div class="shd">Hiển thị</div>
+    <div class="sgrp">
+      <div class="srow stack"><div class="srh">${I("#FF9F0A",'<circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.6-1-1.7-1.5-3-1.5-1.7 0-3 .9-3 2.2 0 3 6 1.6 6 4.6 0 1.3-1.3 2.2-3 2.2-1.4 0-2.5-.6-3-1.6M12 6v2m0 8v2"/>')}<b>Tiền tệ hiển thị</b></div>
+        <div class="sseg" id="s_ccy">${VIEWS.map(c=>`<button data-c="${c}" aria-pressed="${c===view()}">${c==="VND"?"VNĐ ₫":c==="KRW"?"Won ₩":"USD $"}</button>`).join("")}</div></div>
+      <div class="srow stack"><div class="srh">${I("#5E5CE6",'<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>')}<b>Giao diện</b></div>
+        <div class="sseg" id="s_theme">${TH.map(([k,l])=>`<button data-t="${k}" aria-pressed="${k===ls.get("sts.theme","dark")}">${l}</button>`).join("")}</div></div>
+    </div>
+
+    <div class="shd">Dùng như app</div>
+    <div class="sgrp">
+      <div class="srow">${I("#8E8E93",'<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/>')}<span class="stx"><b>Thêm ra màn hình chính</b><span>Safari: nút Chia sẻ → Thêm vào MH chính</span></span></div>
+    </div>
+
+  </div>`;
+  document.body.appendChild(pg); document.body.style.overflow="hidden";
+  const q=id=>pg.querySelector("#"+id);
+  const body=pg.querySelector(".sbody"); pg.onscroll=()=>pg.classList.toggle("scrolled",pg.scrollTop>40);
+  q("s_close").onclick=closeSettings;
+  q("s_backup").onclick=async()=>{ await backupFile(); if(setPage===pg){ const s=q("s_backup").querySelector(".stx span"); if(ls.get("sts.backupAt",0)>at){ s.textContent="Hôm nay · "+new Date().toLocaleDateString("vi-VN"); s.className=""; } } };
+  q("s_restore").onchange=e=>{ const f=e.target.files&&e.target.files[0]; if(f) restoreFile(f); };
+  q("s_auto").onchange=e=>{ ls.set("sts.autoBk",e.target.checked); autoBackupTick(); };
+  autoList().then(l=>{ if(setPage===pg) q("s_autosV").textContent=l.length?`${l.length} bản · mới nhất ${dLabel(l[0])}`:"Chưa có bản nào"; });
+  q("s_autos").onclick=autosSheet;
+  q("s_ccy").onclick=e=>{ const b=e.target.closest("[data-c]"); if(!b) return; setView(b.dataset.c); pg.querySelectorAll("#s_ccy button").forEach(x=>x.setAttribute("aria-pressed",x===b)); };
+  q("s_theme").onclick=e=>{ const b=e.target.closest("[data-t]"); if(!b) return; ls.set("sts.theme",b.dataset.t); applyTheme(); pg.querySelectorAll("#s_theme button").forEach(x=>x.setAttribute("aria-pressed",x===b)); };
+}
+
+/* ---------- auto backup: daily in-app snapshot + evening one-tap file save ---------- */
+const AUTO_KEEP=7;
+function autoBkOn(){ return ls.get("sts.autoBk",true)!==false; }
+function dayKey(t){ return new Date(t).toLocaleDateString("sv"); }
+function dLabel(k){ const [y,m,d]=k.split("-"); return `${d}/${m}`; }
+function dataSig(){ const t=JSON.stringify(S.txs), p=JSON.stringify(S.portfolios); let h=0; const x=t+p; for(let i=0;i<x.length;i++) h=(h*31+x.charCodeAt(i))|0; return Object.keys(S.txs).length+":"+h; }
+async function autoList(){ try{ return (await idb.get("auto-index"))||[]; }catch(e){ return []; } }
+async function autoSnap(){
+  if(!Object.keys(S.txs).length||S.txs.ex1) return;
+  const k=dayKey(Date.now()); let l=await autoList();
+  await idb.set("auto-"+k,snapshot()); if(!l.includes(k)) l.unshift(k);
+  l.sort().reverse(); const drop=l.slice(AUTO_KEEP); l=l.slice(0,AUTO_KEEP);
+  for(const d of drop) await idb.del("auto-"+d).catch(()=>{});
+  await idb.set("auto-index",l);
+}
+let autoSnapT;
+function autoBackupTick(){
+  const bar=$("bkBar"); if(!bar) return;
+  const has=Object.keys(S.txs).length&&!S.txs.ex1;
+  if(has){ const tag=dayKey(Date.now())+"|"+dataSig(); if(tag!==ls.get("sts.autoTag","")){ clearTimeout(autoSnapT); autoSnapT=setTimeout(()=>autoSnap().then(()=>ls.set("sts.autoTag",tag)).catch(()=>{}),1500); } }
+  const now=new Date(), today=dayKey(now), at=ls.get("sts.backupAt",0);
+  const changed=has&&dataSig()!==ls.get("sts.bkSig","");
+  const due=autoBkOn()&&changed&&dayKey(at||0)!==today&&ls.get("sts.bkSnooze","")!==today&&(now.getHours()>=20||(at&&dayKey(at)<dayKey(now-864e5)));
+  bar.hidden=!due;
+}
+function autosSheet(){
+  autoList().then(l=>{
+    openSheet(`<h3>Bản lưu tự động</h3>${l.length?`<div class="sgrp slist">${l.map(k=>`<button class="srow" data-k="${k}"><span class="stx"><b>${dLabel(k)}${k===dayKey(Date.now())?" · hôm nay":""}</b><span>Chạm để khôi phục về bản này</span></span></button>`).join("")}</div>`:`<p class="foot">Chưa có bản nào. App sẽ tự lưu mỗi ngày khi bạn có giao dịch.</p>`}
+      <div class="actions"><button class="btn" id="a_x">Đóng</button></div>`,sh=>{
+      sh.querySelector("#a_x").onclick=closeSheet;
+      sh.onclick=async e=>{ const b=e.target.closest("[data-k]"); if(!b) return;
+        if(b.dataset.armed!=="1"){ sh.querySelectorAll("[data-k]").forEach(x=>{x.dataset.armed="";x.querySelector(".stx span").textContent="Chạm để khôi phục về bản này";}); b.dataset.armed="1"; b.querySelector(".stx span").textContent="Chạm lần nữa để khôi phục (dữ liệu hiện tại được giữ 1 bản dự phòng)"; return; }
+        try{ const d=await idb.get("auto-"+b.dataset.k); if(!validSnap(d)) throw 0; idb.set("before-restore",snapshot()).catch(()=>{}); applySnap(d); persistLocal(); closeSheet(); closeSettings(); render(); scheduleRebuild(300); toast(`Đã khôi phục bản ${dLabel(b.dataset.k)}`); }catch(err){ toast("Không đọc được bản lưu này"); } };
+    });
   });
 }
+let setPage=null;
+function closeSettings(){ if(setPage){ setPage.remove(); setPage=null; document.body.style.overflow=""; } }
 function applyTheme(){ const t=ls.get("sts.theme","dark"); if(t==="auto") document.documentElement.removeAttribute("data-theme"); else document.documentElement.setAttribute("data-theme",t);
   const m=document.querySelector('meta[name="theme-color"]'); if(m) m.content=getComputedStyle(document.documentElement).getPropertyValue("--bg").trim()||"#151824"; }
 
@@ -1817,7 +1940,9 @@ liveStart();
   const last=Date.parse(S.prices.autoAt||0)||0;
   if(Object.keys(S.txs).length&&Date.now()-last>5*60e3) refreshPrices(false);
   document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible"&&Object.keys(S.txs).length&&Date.now()-(Date.parse(S.prices.autoAt||0)||0)>5*60e3) refreshPrices(false); });
-  const b=ls.get("sts.backupAt",0); if(Object.keys(S.txs).length>=5&&!S.txs.ex1&&Date.now()-b>14*864e5) setStatus("Đã hơn 2 tuần chưa sao lưu. Bấm ⚙ → Sao lưu ra file để phòng mất máy.");
+  const b=ls.get("sts.backupAt",0); if(!autoBkOn()&&Object.keys(S.txs).length>=5&&!S.txs.ex1&&Date.now()-b>14*864e5) setStatus("Đã hơn 2 tuần chưa sao lưu. Bấm ⚙ → Sao lưu ra file để phòng mất máy.");
+  autoBackupTick(); setInterval(autoBackupTick,5*60e3); document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible") autoBackupTick(); });
+  $("bkSave").onclick=()=>backupFile(); $("bkLater").onclick=()=>{ ls.set("sts.bkSnooze",dayKey(Date.now())); autoBackupTick(); };
 })();
 })();
 </script>
