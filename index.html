@@ -113,8 +113,12 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .alloc{display:flex;flex-direction:column;gap:18px;align-items:center}
 .alloc svg{width:200px;height:200px}
 .legend{width:100%;display:flex;flex-direction:column;gap:10px}
-.lg{display:grid;grid-template-columns:12px minmax(0,1fr) auto 56px;gap:10px;align-items:center}
+.lg{display:grid;grid-template-columns:28px minmax(0,1fr) auto 56px;gap:10px;align-items:center}
 .lg .sw{width:12px;height:12px;border-radius:3px}
+.lgi{width:28px;height:28px;border-radius:50%;border:2px solid var(--ring,var(--raised));padding:2px;display:grid;place-items:center;box-sizing:border-box}
+.lgi .logo{width:20px!important;height:20px!important;font-size:6px!important;padding:0;letter-spacing:-.04em}
+.lgi img.logo.pad{padding:1px}
+.lgi .tdot{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:9px;font-weight:800;letter-spacing:-.02em}
 .bar{height:8px;border-radius:4px;overflow:hidden;display:flex;background:var(--raised)}
 .sect{font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-weight:600;margin-top:4px}
 
@@ -696,8 +700,11 @@ function renderAlloc(c){
   if(!c.rows.length||c.value<=0){ el.innerHTML='<div class="empty">Chưa có tài sản để phân bổ.</div>'; return; }
   const rows=c.rows.slice().sort((a,b)=>b.value-a.value);
   const top=rows.slice(0,8); const rest=rows.slice(8).reduce((s,r)=>s+r.value,0);
-  const items=top.map((r,i)=>({label:r.name&&r.type!=="cash"?r.symbol:r.symbol,sub:TYPES[r.type].label,v:r.value,col:PALETTE[i%PALETTE.length]}));
+  const items=top.map((r,i)=>({label:r.symbol,type:r.type,sub:TYPES[r.type].label,v:r.value,col:PALETTE[i%PALETTE.length]}));
   if(rest>0) items.push({label:"Khác",sub:"",v:rest,col:PALETTE[8]});
+  const TGLY={crypto:"₿",stock:"VN",us:"$",gold:"Au",cash:"₫",other:"•"};
+  const ico=it=>`<span class="lgi" style="--ring:${it.col}">${it.type?logoHTML(it.type,it.label):`<span class="tdot" style="background:${it.col}">•••</span>`}</span>`;
+  const tico=k=>`<span class="lgi" style="--ring:${TYPES[k].color}"><span class="tdot" style="background:${TYPES[k].color}">${TGLY[k]||"•"}</span></span>`;
   const R=78,C=2*Math.PI*R; let off=0,segs="";
   for(const it of items){ const len=it.v/c.value*C; segs+=`<circle r="${R}" cx="100" cy="100" fill="none" stroke="${it.col}" stroke-width="30" stroke-dasharray="${Math.max(len-2,0.6).toFixed(2)} ${C.toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 100 100)"/>`; off+=len; }
   const byType={}; c.rows.forEach(r=>byType[r.type]=(byType[r.type]||0)+r.value);
@@ -706,11 +713,11 @@ function renderAlloc(c){
     <svg viewBox="0 0 200 200" role="img" aria-label="Biểu đồ phân bổ">${segs}
       <text x="100" y="94" text-anchor="middle" font-size="12" fill="var(--muted)">${items.length} tài sản</text>
       <text x="100" y="116" text-anchor="middle" font-size="17" font-weight="700" fill="var(--fg)" class="mask">${esc(money(c.value,{compact:true}))}</text></svg>
-    <div class="legend">${items.map(it=>`<div class="lg"><span class="sw" style="background:${it.col}"></span><span><b>${esc(it.label)}</b> <span class="mut" style="font-size:12px">${esc(it.sub)}</span></span><span class="mask">${esc(money(it.v,{compact:true}))}</span><span class="r mut">${(it.v/c.value*100).toLocaleString("vi-VN",{maximumFractionDigits:1})}%</span></div>`).join("")}</div>
+    <div class="legend">${items.map(it=>`<div class="lg">${ico(it)}<span><b>${esc(it.label)}</b> <span class="mut" style="font-size:12px">${esc(it.sub)}</span></span><span class="mask">${esc(money(it.v,{compact:true}))}</span><span class="r mut">${(it.v/c.value*100).toLocaleString("vi-VN",{maximumFractionDigits:1})}%</span></div>`).join("")}</div>
     <div style="width:100%;display:flex;flex-direction:column;gap:10px">
       <div class="sect">Theo loại tài sản</div>
       <div class="bar">${tk.map(k=>`<span style="width:${byType[k]/c.value*100}%;background:${TYPES[k].color}"></span>`).join("")}</div>
-      <div class="legend">${tk.map(k=>`<div class="lg"><span class="sw" style="background:${TYPES[k].color}"></span><span>${esc(TYPES[k].label)}</span><span class="mask">${esc(money(byType[k],{compact:true}))}</span><span class="r mut">${(byType[k]/c.value*100).toLocaleString("vi-VN",{maximumFractionDigits:1})}%</span></div>`).join("")}</div>
+      <div class="legend">${tk.map(k=>`<div class="lg">${tico(k)}<span>${esc(TYPES[k].label)}</span><span class="mask">${esc(money(byType[k],{compact:true}))}</span><span class="r mut">${(byType[k]/c.value*100).toLocaleString("vi-VN",{maximumFractionDigits:1})}%</span></div>`).join("")}</div>
     </div></div>`;
 }
 
