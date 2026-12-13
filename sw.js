@@ -1,7 +1,7 @@
-const CACHE='sotaisan-v46';
+const CACHE='sotaisan-v47';
 const IMG='sts-logos';
 const LOGO_HOST=/(^|\.)(cdn\.jsdelivr\.net|financialmodelingprep\.com|cdn\.simplize\.vn|coingecko\.com)$/;
-const ASSETS=['./','index.html','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png'];
+const ASSETS=['./','index.html','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png','bg-eyes.jpg'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)));self.skipWaiting()});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('sotaisan-')&&k!==CACHE).map(k=>caches.delete(k)))));self.clients.claim()});
 self.addEventListener('fetch',e=>{const r=e.request;if(r.method!=='GET')return;const u=new URL(r.url);
