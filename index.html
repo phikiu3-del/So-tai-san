@@ -440,6 +440,18 @@ div.srow{cursor:default}
 .sseg button[aria-pressed="true"]{background:color-mix(in srgb,var(--fg) 22%,var(--surface));font-weight:600;box-shadow:0 2px 6px rgba(0,0,0,.18)}
 :root[data-theme="light"] .sseg button[aria-pressed="true"]{background:#fff}
 @media (prefers-color-scheme: light){:root:not([data-theme="dark"]) .sseg button[aria-pressed="true"]{background:#fff}}
+/* Nền theo chủ đề: html::before carries the theme gradient (--bg-img) behind the page; cards stay opaque */
+html::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:var(--bg-img,none)}
+:root[data-bg] body,:root[data-bg].navgap body{background:transparent}
+:root[data-bg] .apage{background:var(--bg-img,none),var(--bg)}
+.bgs{display:grid;grid-template-columns:repeat(4,1fr);gap:14px 8px;margin-top:2px}
+.bgs button{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;white-space:nowrap;font-weight:500;color:var(--ios-gray);-webkit-tap-highlight-color:transparent}
+.bgs i{display:block;width:100%;aspect-ratio:3/4;max-width:66px;border-radius:12px;position:relative;filter:saturate(1.5) brightness(1.3);box-shadow:inset 0 0 0 .5px var(--ios-edge);transition:transform .15s}
+.bgs i::before,.bgs i::after{content:"";position:absolute;left:18%;right:18%;height:12%;border-radius:4px;background:var(--sw-card)}
+.bgs i::before{top:22%}.bgs i::after{top:42%;right:34%}
+.bgs button:active i{transform:scale(.94)}
+.bgs button[aria-pressed="true"]{color:var(--fg);font-weight:600}
+.bgs button[aria-pressed="true"] i{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--ios-blue)}
 .sw{appearance:none;-webkit-appearance:none;flex:none;width:51px;height:31px;border-radius:999px;background:var(--raised);position:relative;cursor:pointer;transition:background .25s;margin:0}
 .sw::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 3px 8px rgba(0,0,0,.15),0 1px 1px rgba(0,0,0,.16);transition:transform .25s cubic-bezier(.3,1.2,.5,1)}
 .sw:checked{background:#30D158}
@@ -1379,6 +1391,8 @@ function settingsSheet(){
         <div class="sseg" id="s_ccy">${VIEWS.map(c=>`<button data-c="${c}" aria-pressed="${c===view()}">${c==="VND"?"VNĐ ₫":c==="KRW"?"Won ₩":"USD $"}</button>`).join("")}</div></div>
       <div class="srow stack"><div class="srh">${I("#5E5CE6",'<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>')}<b>Giao diện</b></div>
         <div class="sseg" id="s_theme">${TH.map(([k,l])=>`<button data-t="${k}" aria-pressed="${k===ls.get("sts.theme","dark")}">${l}</button>`).join("")}</div></div>
+      <div class="srow stack"><div class="srh">${I("#BF5AF2",'<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.8 1.7-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.7 1.7-1.7H16a5 5 0 0 0 5-5c0-4-4-7.2-9-7.2z"/><circle cx="7.5" cy="11.5" r="1.2"/><circle cx="10.5" cy="7.5" r="1.2"/><circle cx="15" cy="7.5" r="1.2"/>')}<b>Nền chủ đề</b></div>
+        <div class="bgs" id="s_bg">${bgSwatches()}</div></div>
     </div>
 
     <div class="shd">Dùng như app</div>
@@ -1397,7 +1411,8 @@ function settingsSheet(){
   autoList().then(l=>{ if(setPage===pg) q("s_autosV").textContent=l.length?`${l.length} bản · mới nhất ${dLabel(l[0])}`:"Chưa có bản nào"; });
   q("s_autos").onclick=autosSheet;
   q("s_ccy").onclick=e=>{ const b=e.target.closest("[data-c]"); if(!b) return; setView(b.dataset.c); pg.querySelectorAll("#s_ccy button").forEach(x=>x.setAttribute("aria-pressed",x===b)); };
-  q("s_theme").onclick=e=>{ const b=e.target.closest("[data-t]"); if(!b) return; ls.set("sts.theme",b.dataset.t); applyTheme(); pg.querySelectorAll("#s_theme button").forEach(x=>x.setAttribute("aria-pressed",x===b)); };
+  q("s_theme").onclick=e=>{ const b=e.target.closest("[data-t]"); if(!b) return; ls.set("sts.theme",b.dataset.t); applyTheme(); pg.querySelectorAll("#s_theme button").forEach(x=>x.setAttribute("aria-pressed",x===b)); q("s_bg").innerHTML=bgSwatches(); };
+  q("s_bg").onclick=e=>{ const b=e.target.closest("[data-bg]"); if(!b) return; ls.set("sts.bg",b.dataset.bg); applyTheme(); pg.querySelectorAll("#s_bg button").forEach(x=>x.setAttribute("aria-pressed",x===b)); };
 }
 
 /* ---------- auto backup: daily in-app snapshot + evening one-tap file save ---------- */
@@ -1438,7 +1453,28 @@ function autosSheet(){
 }
 let setPage=null;
 function closeSettings(){ if(setPage){ setPage.remove(); setPage=null; document.body.style.overflow=""; } }
-function applyTheme(){ const t=ls.get("sts.theme","dark"); if(t==="auto") document.documentElement.removeAttribute("data-theme"); else document.documentElement.setAttribute("data-theme",t);
+/* background themes: [name, dark palette, light palette]; p = bg, surface, raised, line, accent, gradient */
+const g2=(a,b,c)=>`radial-gradient(120% 55% at 100% 0%,${a},transparent 62%),radial-gradient(110% 55% at 0% 100%,${b},transparent 62%)`+(c?`,radial-gradient(70% 40% at 15% 25%,${c},transparent 70%)`:"");
+const BGS={
+  def:["Mặc định"],
+  oled:["Đen tuyền",["#000000","#121214","#1C1C1F","#26262A","#5B7CFF",""],["#FFFFFF","#F2F2F7","#E5E5EA","#D8D8DE","#3D5FEA",""]],
+  ocean:["Đại dương",["#081626","#0F2238","#16304C","#1D3A5A","#3FA8FF",g2("rgba(0,170,255,.30)","rgba(40,80,255,.26)")],["#EAF4FF","#FFFFFF","#DCEBFA","#CFE0F2","#1F7FE0",g2("rgba(0,170,255,.20)","rgba(60,110,255,.14)")]],
+  aurora:["Cực quang",["#0A1120","#131B2E","#1B2540","#232E4C","#38E0B0",g2("rgba(56,224,176,.26)","rgba(140,80,255,.28)","rgba(30,140,255,.18)")],["#EEF6F8","#FFFFFF","#E2ECF2","#D4E2EA","#0E9F88",g2("rgba(56,224,176,.22)","rgba(140,80,255,.16)","rgba(30,140,255,.10)")]],
+  forest:["Rừng xanh",["#0B1A14","#12261D","#193227","#203C30","#2FD08A",g2("rgba(47,208,138,.22)","rgba(0,120,90,.30)")],["#ECF6F0","#FFFFFF","#DEEEE5","#D0E4D8","#13915A",g2("rgba(47,208,138,.18)","rgba(0,150,110,.12)")]],
+  violet:["Tím đêm",["#130D26","#1E1638","#281E48","#312757","#9D7CFF",g2("rgba(157,124,255,.32)","rgba(255,70,170,.20)")],["#F3EFFF","#FFFFFF","#E8E1FB","#DCD3F3","#6B4FD8",g2("rgba(157,124,255,.22)","rgba(255,90,180,.12)")]],
+  sunset:["Hoàng hôn",["#1C0E14","#28161E","#341D28","#3E2531","#FF7A59",g2("rgba(255,122,89,.30)","rgba(220,40,120,.24)")],["#FFF1EC","#FFFFFF","#FBE3DA","#F2D5CB","#E0552F",g2("rgba(255,140,90,.22)","rgba(230,60,130,.12)")]],
+  gold:["Vàng kim",["#16130A","#221D10","#2D2617","#37301F","#E5B53B",g2("rgba(229,181,59,.24)","rgba(180,110,20,.22)")],["#FBF6E8","#FFFFFF","#F2EAD3","#E8DDC2","#A87F0E",g2("rgba(229,181,59,.22)","rgba(200,130,30,.10)")]]
+};
+const BG_VARS=["--bg","--surface","--raised","--line","--accent","--bg-img","--ios-glass"];
+function themeMode(){ const t=ls.get("sts.theme","dark"); return t==="auto"?(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):t; }
+function bgSwatches(){ const cur=ls.get("sts.bg","def"), lt=themeMode()==="light";
+  return Object.entries(BGS).map(([k,v])=>{ const p=v[1]?v[lt?2:1]:(lt?["#F4F6FB","#FFFFFF"]:["#151824","#1E2232"]);
+    return `<button data-bg="${k}" aria-pressed="${k===cur}"><i style="background:${p[5]?p[5]+",":""}${p[0]};--sw-card:${p[1]}"></i>${v[0]}</button>`; }).join(""); }
+function applyTheme(){ const t=ls.get("sts.theme","dark"), r=document.documentElement; if(t==="auto") r.removeAttribute("data-theme"); else r.setAttribute("data-theme",t);
+  const v=BGS[ls.get("sts.bg","def")]; BG_VARS.forEach(k=>r.style.removeProperty(k));
+  if(v&&v[1]){ const lt=themeMode()==="light", p=v[lt?2:1]; r.setAttribute("data-bg",ls.get("sts.bg"));
+    [["--bg",p[0]],["--surface",p[1]],["--raised",p[2]],["--line",p[3]],["--accent",p[4]],["--bg-img",p[5]||"none"],["--ios-glass",`color-mix(in srgb,${p[1]} ${lt?72:62}%,transparent)`]].forEach(([k,x])=>r.style.setProperty(k,x));
+  } else r.removeAttribute("data-bg");
   const m=document.querySelector('meta[name="theme-color"]'); if(m) m.content=getComputedStyle(document.documentElement).getPropertyValue("--bg").trim()||"#151824"; }
 
 /* ---------- live prices ---------- */
@@ -1938,7 +1974,7 @@ function renderStats(c){
   el.innerHTML=h;
 }
 function setStatus(m){ const n=$("statusNote"); n.hidden=!m; n.textContent=m||""; }
-applyTheme();
+applyTheme(); try{ matchMedia("(prefers-color-scheme: light)").addEventListener("change",()=>{ if(ls.get("sts.theme","dark")==="auto") applyTheme(); }); }catch(e){}
 S.viewTab=ls.get("sts.vtab","portfolio");
 function purgeExamples(){
   const ex=Object.values(S.txs).filter(t=>t.example); if(!ex.length) return false;
