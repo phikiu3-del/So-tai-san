@@ -514,9 +514,9 @@ input/* compact portfolio switcher + header buttons */
 .deco svg.dk{opacity:.22;height:78%;right:-14px;bottom:-16px}
 .hero.lux .deco svg.dk{opacity:.4}
 /* hero depth: accent glow + vignette + film grain + light streak; metallic brushing on luxe */
-.hero::after{background:radial-gradient(65% 85% at 92% -5%,color-mix(in srgb,var(--accent) 55%,transparent),transparent 62%),radial-gradient(55% 70% at -5% 105%,rgba(0,0,0,.38),transparent 70%),radial-gradient(40% 60% at 35% 30%,rgba(255,255,255,.07),transparent 70%)}
+.hero::after{background:radial-gradient(65% 85% at 92% -5%,color-mix(in srgb,var(--hero-acc,var(--accent)) 55%,transparent),transparent 62%),radial-gradient(55% 70% at -5% 105%,rgba(0,0,0,.38),transparent 70%),radial-gradient(40% 60% at 35% 30%,rgba(255,255,255,.07),transparent 70%)}
 :root:not([data-mode-light]) .hero.lux::after{background:radial-gradient(70% 90% at 95% -10%,rgba(255,226,160,.22),transparent 60%),radial-gradient(60% 80% at -5% 110%,rgba(0,0,0,.45),transparent 70%),radial-gradient(35% 50% at 30% 25%,rgba(255,255,255,.05),transparent 70%)}
-:root[data-mode-light] .hero::after{background:radial-gradient(65% 85% at 92% -5%,color-mix(in srgb,var(--accent) 30%,transparent),transparent 62%),radial-gradient(40% 60% at 35% 30%,rgba(255,255,255,.5),transparent 70%)}
+:root[data-mode-light] .hero::after{background:radial-gradient(65% 85% at 92% -5%,color-mix(in srgb,var(--hero-acc,var(--accent)) 30%,transparent),transparent 62%),radial-gradient(40% 60% at 35% 30%,rgba(255,255,255,.5),transparent 70%)}
 .hero::before{background:linear-gradient(112deg,transparent 30%,rgba(255,255,255,.10) 41%,rgba(255,255,255,.02) 47%,transparent 55%),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");background-size:auto,160px 160px;opacity:.45;mix-blend-mode:overlay}
 .hero.lux::before{background:linear-gradient(112deg,transparent 22%,rgba(255,240,200,.22) 38%,rgba(255,255,255,.05) 46%,transparent 58%),repeating-linear-gradient(90deg,rgba(255,255,255,.035) 0 1px,transparent 1px 3px),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");background-size:auto,auto,160px 160px;mix-blend-mode:overlay;opacity:.55}
 .hero{box-shadow:inset 0 0 0 1px var(--hero-edge,rgba(255,255,255,.12)),inset 0 1px 0 rgba(255,255,255,.22),inset 0 -24px 40px rgba(0,0,0,.18),0 18px 40px -8px rgba(0,0,0,.55),0 2px 6px rgba(0,0,0,.25)}
@@ -1658,9 +1658,9 @@ function bgSwatches(){ const cur=ls.get("sts.bg","def"), lt=themeMode()==="light
     return `<button data-bg="${k}" aria-pressed="${k===cur}"><i style="background:${HERO[k][lt?1:0]};--sw-card:${lt?"rgba(0,0,0,.10)":"rgba(255,255,255,.18)"}"></i><span>${v[0]}</span></button>`; }).join(""); }
 function applyTheme(){ const t=ls.get("sts.theme","dark"), r=document.documentElement; if(t==="auto") r.removeAttribute("data-theme"); else r.setAttribute("data-theme",t);
   const v=BGS[ls.get("sts.bg","def")]; BG_VARS.forEach(k=>r.style.removeProperty(k));
-  if(v&&v[1]){ const lt=themeMode()==="light", p=v[lt?2:1]; r.setAttribute("data-bg",ls.get("sts.bg"));
-    [["--bg",p[0]],["--surface",p[1]],["--raised",p[2]],["--line",p[3]],["--accent",p[4]],["--bg-img",p[5]||"none"],["--ios-glass",`color-mix(in srgb,${p[1]} ${lt?72:62}%,transparent)`]].forEach(([k,x])=>r.style.setProperty(k,x));
-  } else r.removeAttribute("data-bg");
+  /* the theme only colours the balance card; the rest of the app stays on the neutral default */
+  r.removeAttribute("data-bg"); r.style.removeProperty("--hero-acc");
+  if(v&&v[1]){ const p=v[themeMode()==="light"?2:1]; r.style.setProperty("--hero-acc",p[4]); }
   { const k=BGS[ls.get("sts.bg","def")]?ls.get("sts.bg","def"):"def", lt=themeMode()==="light";
     r.style.setProperty("--hero",HERO[k][lt?1:0]);
     if(!lt) [["--hero-fg","#fff"],["--hero-mut","rgba(255,255,255,.72)"],["--hero-up","#5CF0A8"],["--hero-down","#FF8A8F"]].forEach(([a,b])=>r.style.setProperty(a,b));
