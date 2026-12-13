@@ -479,7 +479,15 @@ html::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;ba
 .deco i.gd{background:#FFD54A;box-shadow:0 0 6px #FFD54A}
 @keyframes twk{0%,100%{opacity:.15}50%{opacity:.9}}
 @media (prefers-reduced-motion:reduce){.deco i{animation:none;top:var(--y,40%)}}
-input/* hero v3: label row, big figure, two-column P&L under a hairline */
+input/* compact portfolio switcher + header buttons */
+#app>.head{gap:8px;min-height:36px}
+#pfBtn{gap:4px;padding:4px 2px;max-width:62%;color:var(--muted)}
+#pfBtn .ic{width:18px;height:18px;background:transparent;order:2}
+#pfBtn .ic svg{width:13px;height:13px;stroke-width:2.2;opacity:.8}
+#pfBtn h1{font-size:14px;font-weight:500;letter-spacing:.01em;color:var(--muted)}
+#app>.head .iconbtn{width:34px;height:34px;border-radius:50%;background:transparent;color:var(--muted)}
+#app>.head .iconbtn svg{width:17px;height:17px}
+/* hero v3: label row, big figure, two-column P&L under a hairline */
 .hero{gap:0;justify-content:flex-start;padding:18px 20px 18px;min-height:0}
 .hTop{display:flex;align-items:center;gap:6px;min-height:32px}
 .hLbl{font-size:12px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--hero-mut,var(--muted))}
