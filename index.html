@@ -990,6 +990,11 @@ function txEditor(t,isNew){
   const type=t.assetType, sym=String(t.symbol).toUpperCase(), cash=type==="cash", info=findAssetInfo(type,sym);
   const pfs=pfList();
   let side=t.xfer?"xfer":(t.side||"buy"), mode="qty", focus="amt";
+  /* sale proceeds: crypto → USDT, US stocks → USD cash, the rest → VND cash (linked tx with procOf) */
+  const procTo=type==="crypto"?{assetType:"crypto",symbol:"USDT",ccy:"USD",lbl:"USDT"}:type==="us"?{assetType:"cash",symbol:"USD",ccy:"USD",lbl:"USD"}:{assetType:"cash",symbol:"VND",ccy:"VND",lbl:"VNĐ"};
+  let proc=isNew?ls.get("sts.proc",true)!==false:Object.values(S.txs).some(x=>x.procOf===t.id);
+  if(type==="crypto"&&sym==="USDT") proc=false;
+  const walletQty=()=>{ const r=compute(pid,Object.values(S.txs).filter(x=>x.id!==t.id&&x.procOf!==t.id)).rows.find(r=>r.type===procTo.assetType&&r.symbol===procTo.symbol); return r?r.qty:0; };
   let ccy=cash?sym:(t.ccy||info.ccy);
   const toStr=n=>n===""||n==null||!isFinite(n)?"":String(+Number(n).toFixed(8));
   let price=cash?"1":toStr(t.price!==""&&t.price!=null?t.price:info.price), amt=toStr(t.qty), fee=t.fee?toStr(t.fee):"";
@@ -1046,6 +1051,7 @@ function txEditor(t,isNew){
     }
     if(side==="xfer") chips+=`<button class="chip on" data-f="topf">${ico.pf}<span>${pfs.length>1?"Đến: "+esc(pfName(toPid)):"Cần thêm danh mục"}</span></button>`;
     else if(pfs.length>1) chips+=`<button class="chip" data-f="pf">${ico.pf}<span>${esc(pfName(pid))}</span></button>`;
+    if((side==="sell"||side==="buy")&&!cash&&!(type==="crypto"&&sym==="USDT")) chips+=`<button class="chip${proc?" on":""}" data-f="proc"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h13l-4-4M20 16H7l4 4"/></svg><span>${side==="sell"?(proc?"Tiền về "+procTo.lbl:"Tiền không về ví"):(proc?"Trả bằng "+procTo.lbl+" (có "+qtyFmt(walletQty())+")":"Không trừ "+procTo.lbl)}</span></button>`;
     chips+=`<button class="chip" data-f="note">${ico.note}<span>${note?esc(note.length>18?note.slice(0,18)+"…":note):"Ghi chú"}</span></button>`;
     q("tx_chips").innerHTML=chips;
     q("tx_date").onchange=e=>{ date=e.target.value||todayISO(); render(); };
@@ -1069,6 +1075,7 @@ function txEditor(t,isNew){
     else { mode="qty"; if(a>0&&p>0) amt=toStr(a/p); }
     render(); };
   q("tx_chips").onclick=e=>{ const b=e.target.closest("[data-f]"); if(!b) return; const f=b.dataset.f;
+    if(f==="proc"){ proc=!proc; if(isNew) ls.set("sts.proc",proc); render(); return; }
     if(f==="price"||f==="fee"){ focus=focus===f?"amt":f; render(); return; }
     if(f==="ccy"){ const r=fx("USD"); const p=N(price); ccy=ccy==="VND"?"USD":"VND"; if(p>0&&r>0) price=toStr(ccy==="USD"?Math.round(p/r*100)/100:Math.round(p*r)); const fe=N(fee); if(fe>0&&r>0) fee=toStr(ccy==="USD"?Math.round(fe/r*100)/100:Math.round(fe*r)); render(); return; }
     if(f==="pf"||f==="topf"){ const opts=pfs.filter(p=>f==="pf"||p.id!==pid); if(!opts.length) return toast("Tạo thêm danh mục để chuyển");
@@ -1077,7 +1084,7 @@ function txEditor(t,isNew){
   };
   q("tx_back").onclick=closeTxPage;
   if(isNew) q("tx_change").onclick=()=>pickAsset(type,(ty,sy,inf)=>txEditor(Object.assign({},t,{assetType:ty,symbol:sy,name:inf.name||"",price:inf.price||"",ccy:ty==="cash"?sy:inf.ccy}),true));
-  else { let armed=false; q("tx_del").onclick=async()=>{ if(!armed){ armed=true; q("tx_del").textContent="Xóa?"; return; } try{ const pair=Object.values(S.txs).filter(x=>x.xferOf===t.id||(t.xferOf&&(x.id===t.xferOf||x.xferOf===t.xferOf)&&x.id!==t.id)); for(const x of pair) await delTx(x.id); await delTx(t.id); closeTxPage(); toast("Đã xóa giao dịch"); }catch(e){ toast(writeError(e)); } }; }
+  else { let armed=false; q("tx_del").onclick=async()=>{ if(!armed){ armed=true; q("tx_del").textContent="Xóa?"; return; } try{ const pair=Object.values(S.txs).filter(x=>x.xferOf===t.id||x.procOf===t.id||(t.xferOf&&(x.id===t.xferOf||x.xferOf===t.xferOf)&&x.id!==t.id)); for(const x of pair) await delTx(x.id); await delTx(t.id); closeTxPage(); toast("Đã xóa giao dịch"); }catch(e){ toast(writeError(e)); } }; }
   q("tx_save").onclick=async()=>{
     const qn=qty(), p=cash?1:N(price), fe=N(fee);
     if(!(qn>0)) return;
@@ -1096,7 +1103,14 @@ function txEditor(t,isNew){
       } else {
         const rec={...base,pid,side,qty:qn,price:cash?1:p,ccy:cash?sym:ccy,fee:cash||!(fe>0)?0:fe};
         if(!isNew&&t.xfer){ for(const x of Object.values(S.txs).filter(x=>x.xferOf===t.id)) await delTx(x.id); }
-        await saveTx(isNew?null:t.id,rec);
+        const sid=await saveTx(isNew?null:t.id,rec);
+        for(const x of Object.values(S.txs).filter(x=>x.procOf===sid)) await delTx(x.id);
+        if((side==="sell"||side==="buy")&&!cash&&proc&&!(type==="crypto"&&sym==="USDT")){
+          const vnd=(qn*p+(side==="sell"?-1:1)*(fe>0?fe:0))*fx(ccy); let amt=vnd/fx(procTo.ccy);
+          if(side==="buy") amt=Math.min(amt,walletQty()); // pay from the wallet only what is there
+          amt=Math.round(amt*1e6)/1e6;
+          if(amt>0) await saveTx(null,{assetType:procTo.assetType,symbol:procTo.symbol,name:procTo.symbol==="USDT"?"Tether":"",date,location:(side==="sell"?"Tiền bán ":"Trả mua ")+sym,example:false,createdAt:new Date().toISOString(),pid,side:side==="sell"?"buy":"sell",qty:amt,price:1,ccy:procTo.ccy,fee:0,procOf:sid});
+        }
         if(!cash&&!S.prices.symbols?.[sym]&&p>0) await savePrices({[sym]:{price:p,ccy,change24h:0}},null);
       }
       await recordHistory(); closeTxPage(); toast(isNew?"Đã thêm giao dịch":"Đã lưu");
