@@ -452,6 +452,21 @@ html::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;ba
 .bgs button:active i{transform:scale(.94)}
 .bgs button[aria-pressed="true"]{color:var(--fg);font-weight:600}
 .bgs button[aria-pressed="true"] i{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--ios-blue)}
+/* Hero card: rounded "khung" around the balance, gradient + decoration from the chosen theme */
+.hero{position:relative;isolation:isolate;overflow:hidden;border-radius:24px;padding:18px 18px 20px;background:var(--hero);color:var(--hero-fg,var(--fg));box-shadow:inset 0 0 0 .5px rgba(255,255,255,.10),0 10px 30px rgba(0,0,0,.25)}
+.hero::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(70% 90% at 85% 0%,rgba(255,255,255,.16),transparent 60%)}
+.hero .pl .k{color:var(--hero-mut,var(--muted))}
+.hero .eye{color:var(--hero-mut,var(--muted))}
+.hero .iconbtn{background:var(--hero-btn,rgba(255,255,255,.14))}
+.hero .up{color:var(--hero-up,var(--up))} .hero .down{color:var(--hero-down,var(--down))}
+.hero .live{color:var(--hero-up,var(--up))}
+.deco{position:absolute;inset:0;z-index:-1;pointer-events:none}
+.deco svg.dk{position:absolute;right:-4px;bottom:-4px;height:62%;width:auto;opacity:.55}
+.deco i{position:absolute;top:-8px;width:var(--s,5px);height:var(--s,5px);border-radius:50%;background:#fff;opacity:.75;left:var(--x);animation:snow var(--d,9s) linear var(--w,0s) infinite}
+.deco i.tw{top:var(--y);animation:twk var(--d,3s) ease-in-out var(--w,0s) infinite;border-radius:1px;transform:rotate(45deg)}
+@keyframes snow{from{transform:translate(0,0)}50%{transform:translate(10px,110px)}to{transform:translate(-4px,240px)}}
+@keyframes twk{0%,100%{opacity:.15}50%{opacity:.9}}
+@media (prefers-reduced-motion:reduce){.deco i{animation:none;top:var(--y,40%)}}
 .sw{appearance:none;-webkit-appearance:none;flex:none;width:51px;height:31px;border-radius:999px;background:var(--raised);position:relative;cursor:pointer;transition:background .25s;margin:0}
 .sw::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 3px 8px rgba(0,0,0,.15),0 1px 1px rgba(0,0,0,.16);transition:transform .25s cubic-bezier(.3,1.2,.5,1)}
 .sw:checked{background:#30D158}
@@ -480,7 +495,8 @@ html.navgap .bkbar{bottom:82px}
     <button class="iconbtn" id="ccyBtn" aria-label="Đổi đơn vị hiển thị" title="Đổi tiền tệ hiển thị" style="font-weight:800;font-size:13px">₫</button>
   </header>
 
-  <section>
+  <section class="hero" id="hero">
+    <div class="deco" id="heroDeco" aria-hidden="true"></div>
     <div class="balance">
       <div class="total mask" id="total">—</div>
       <span class="live" id="liveBadge" hidden>Trực tiếp</span>
@@ -1463,9 +1479,38 @@ const BGS={
   forest:["Rừng xanh",["#0B1A14","#12261D","#193227","#203C30","#2FD08A",g2("rgba(47,208,138,.22)","rgba(0,120,90,.30)")],["#ECF6F0","#FFFFFF","#DEEEE5","#D0E4D8","#13915A",g2("rgba(47,208,138,.18)","rgba(0,150,110,.12)")]],
   violet:["Tím đêm",["#130D26","#1E1638","#281E48","#312757","#9D7CFF",g2("rgba(157,124,255,.32)","rgba(255,70,170,.20)")],["#F3EFFF","#FFFFFF","#E8E1FB","#DCD3F3","#6B4FD8",g2("rgba(157,124,255,.22)","rgba(255,90,180,.12)")]],
   sunset:["Hoàng hôn",["#1C0E14","#28161E","#341D28","#3E2531","#FF7A59",g2("rgba(255,122,89,.30)","rgba(220,40,120,.24)")],["#FFF1EC","#FFFFFF","#FBE3DA","#F2D5CB","#E0552F",g2("rgba(255,140,90,.22)","rgba(230,60,130,.12)")]],
+  xmas:["Giáng sinh",["#0F1A14","#182A20","#20362A","#294235","#E8484F",g2("rgba(60,170,100,.26)","rgba(200,50,60,.22)")],["#F1F7F2","#FFFFFF","#E2EEE5","#D3E3D8","#C8343B",g2("rgba(60,170,100,.18)","rgba(220,60,70,.12)")]],
   gold:["Vàng kim",["#16130A","#221D10","#2D2617","#37301F","#E5B53B",g2("rgba(229,181,59,.24)","rgba(180,110,20,.22)")],["#FBF6E8","#FFFFFF","#F2EAD3","#E8DDC2","#A87F0E",g2("rgba(229,181,59,.22)","rgba(200,130,30,.10)")]]
 };
-const BG_VARS=["--bg","--surface","--raised","--line","--accent","--bg-img","--ios-glass"];
+const BG_VARS=["--bg","--surface","--raised","--line","--accent","--bg-img","--ios-glass","--hero","--hero-fg","--hero-mut","--hero-btn","--hero-up","--hero-down"];
+/* hero card gradient per theme: [dark, light] */
+const HERO={
+  def:["linear-gradient(140deg,#2E3A78,#1C2246 70%)","linear-gradient(140deg,#D9E2FF,#F3F6FF 75%)"],
+  oled:["linear-gradient(140deg,#2A2A2E,#0C0C0D 75%)","linear-gradient(140deg,#E9E9EF,#FFFFFF 75%)"],
+  ocean:["linear-gradient(150deg,#0E5C93,#0B2F55 60%,#0A1F3C)","linear-gradient(150deg,#BFE2FF,#E6F3FF 70%)"],
+  aurora:["linear-gradient(135deg,#0F6A5E,#1C3168 55%,#45207A)","linear-gradient(135deg,#C5F1E4,#D9E2FF 55%,#EADCFF)"],
+  forest:["linear-gradient(150deg,#22704A,#123824 70%)","linear-gradient(150deg,#C8EED7,#EDF8F1 75%)"],
+  violet:["linear-gradient(140deg,#5B36A8,#2A1A57 60%,#1C1240)","linear-gradient(140deg,#DCCFFF,#F5F0FF 75%)"],
+  sunset:["linear-gradient(150deg,#C4553A,#7A2244 55%,#3A1226)","linear-gradient(150deg,#FFD2BE,#FFE3EC 70%)"],
+  xmas:["linear-gradient(150deg,#2F7A4C,#1D4E33 55%,#3A2A1E)","linear-gradient(150deg,#CFEBD8,#F1F8F3 60%,#FBE6E2)"],
+  gold:["linear-gradient(145deg,#8A6A1C,#4A3812 55%,#231B0B)","linear-gradient(145deg,#F4E1A6,#FFF7E2 75%)"]
+};
+const SVGW=(vb,b)=>`<svg class="dk" viewBox="${vb}" xmlns="http://www.w3.org/2000/svg">${b}</svg>`;
+const DECO={
+  ocean:SVGW("0 0 160 90",'<g fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".7"><path d="M0 40c13-10 27-10 40 0s27 10 40 0 27-10 40 0 27 10 40 0"/><path d="M0 60c13-10 27-10 40 0s27 10 40 0 27-10 40 0 27 10 40 0" opacity=".7"/><path d="M0 80c13-10 27-10 40 0s27 10 40 0 27-10 40 0 27 10 40 0" opacity=".45"/></g>'),
+  aurora:"tw",
+  forest:SVGW("0 0 150 100",'<g fill="#0A2A18" opacity=".85"><path d="M30 100 50 40l20 60z"/><path d="M38 70 50 30l12 40z"/><path d="M75 100l25-75 25 75z"/><path d="M85 65l15-50 15 50z"/><path d="M118 100l16-45 16 45z"/></g>'),
+  violet:SVGW("0 0 120 100",'<path d="M86 14a30 30 0 1 0 22 46A24 24 0 1 1 86 14z" fill="#F4E7FF" opacity=".85"/><g fill="#fff"><circle cx="30" cy="30" r="2"/><circle cx="50" cy="62" r="1.6"/><circle cx="20" cy="78" r="1.4"/><circle cx="62" cy="22" r="1.2"/></g>'),
+  sunset:SVGW("0 0 140 90",'<circle cx="95" cy="95" r="42" fill="#FFB36B" opacity=".9"/><g stroke="#FFD2A0" stroke-width="3" stroke-linecap="round" opacity=".8"><path d="M95 40V28M60 55l-8-8M130 55l8-8M44 88H32"/></g>'),
+  gold:SVGW("0 0 120 100",'<g stroke="#7A5A10" stroke-width="2"><ellipse cx="80" cy="88" rx="30" ry="9" fill="#E9BE4A"/><path d="M50 74v14M110 74v14" /><rect x="50" y="74" width="60" height="14" fill="#D9A93A" stroke="none"/><ellipse cx="80" cy="74" rx="30" ry="9" fill="#F5D271"/><rect x="50" y="58" width="60" height="16" fill="#D9A93A" stroke="none"/><ellipse cx="80" cy="58" rx="30" ry="9" fill="#FADF8C"/><text x="80" y="63" font-size="13" font-weight="800" fill="#7A5A10" stroke="none" text-anchor="middle">$</text></g>'),
+  xmas:"snow"
+};
+const TREE=SVGW("0 0 110 140",'<path d="M55 6l4 9 10 1-8 6 3 10-9-6-9 6 3-10-8-6 10-1z" fill="#FFD54A"/><g fill="#3E8E4E"><path d="M55 26 30 62h50z"/><path d="M55 44 22 90h66z"/><path d="M55 64 12 120h86z"/></g><rect x="49" y="120" width="12" height="16" rx="2" fill="#7A4A2A"/><g><circle cx="44" cy="58" r="4" fill="#E8484F"/><circle cx="68" cy="80" r="4" fill="#FFD54A"/><circle cx="38" cy="96" r="4" fill="#5FB8FF"/><circle cx="72" cy="108" r="4" fill="#E8484F"/><circle cx="56" cy="88" r="3.5" fill="#fff"/><circle cx="28" cy="112" r="3.5" fill="#FFD54A"/></g>');
+function decoHTML(k){ const d=DECO[k]; if(!d) return "";
+  const dots=(n,cls,big)=>Array.from({length:n},(_,i)=>`<i class="${cls}" style="--x:${(i*37+11)%100}%;--y:${(i*23+9)%80}%;--s:${big?(3+i%3*1.5):(4+i%2*2)}px;--d:${cls?2.4+i%4*.7:7+i%5*1.6}s;--w:-${(i*1.3)%8}s"></i>`).join("");
+  if(d==="snow") return TREE.replace('class="dk"','class="dk" style="height:64%;right:6px;opacity:.95"')+dots(14,"");
+  if(d==="tw") return dots(12,"tw",1);
+  return d; }
 function themeMode(){ const t=ls.get("sts.theme","dark"); return t==="auto"?(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):t; }
 function bgSwatches(){ const cur=ls.get("sts.bg","def"), lt=themeMode()==="light";
   return Object.entries(BGS).map(([k,v])=>{ const p=v[1]?v[lt?2:1]:(lt?["#F4F6FB","#FFFFFF"]:["#151824","#1E2232"]);
@@ -1475,6 +1520,11 @@ function applyTheme(){ const t=ls.get("sts.theme","dark"), r=document.documentEl
   if(v&&v[1]){ const lt=themeMode()==="light", p=v[lt?2:1]; r.setAttribute("data-bg",ls.get("sts.bg"));
     [["--bg",p[0]],["--surface",p[1]],["--raised",p[2]],["--line",p[3]],["--accent",p[4]],["--bg-img",p[5]||"none"],["--ios-glass",`color-mix(in srgb,${p[1]} ${lt?72:62}%,transparent)`]].forEach(([k,x])=>r.style.setProperty(k,x));
   } else r.removeAttribute("data-bg");
+  { const k=BGS[ls.get("sts.bg","def")]?ls.get("sts.bg","def"):"def", lt=themeMode()==="light";
+    r.style.setProperty("--hero",HERO[k][lt?1:0]);
+    if(!lt) [["--hero-fg","#fff"],["--hero-mut","rgba(255,255,255,.72)"],["--hero-up","#5CF0A8"],["--hero-down","#FF8A8F"]].forEach(([a,b])=>r.style.setProperty(a,b));
+    else r.style.setProperty("--hero-btn","rgba(255,255,255,.6)");
+    const dc=document.getElementById("heroDeco"); if(dc) dc.innerHTML=decoHTML(k); }
   const m=document.querySelector('meta[name="theme-color"]'); if(m) m.content=getComputedStyle(document.documentElement).getPropertyValue("--bg").trim()||"#151824"; }
 
 /* ---------- live prices ---------- */
