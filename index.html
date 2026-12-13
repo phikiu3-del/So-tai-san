@@ -39,6 +39,9 @@
   --c-crypto:#E07F1C; --c-stock:#2F6FD6; --c-gold:#B08A10; --c-cash:#16935A; --c-other:#7B5BD6; --c-us:#C93A63;
   color-scheme:light}
 *{box-sizing:border-box}
+/* app feel: no text selection / callout on long-press (inputs stay editable) */
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 html,body{background:var(--bg)}
 body{color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.45;font-variant-numeric:tabular-nums}
 .wrap{max-width:720px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:14px 40px;display:flex;flex-direction:column;gap:16px}
