@@ -1576,6 +1576,7 @@ function closeSettings(){ if(setPage){ setPage.remove(); setPage=null; document.
 const g2=(a,b,c)=>`radial-gradient(120% 55% at 100% 0%,${a},transparent 62%),radial-gradient(110% 55% at 0% 100%,${b},transparent 62%)`+(c?`,radial-gradient(70% 40% at 15% 25%,${c},transparent 70%)`:"");
 const BGS={
   def:["Mặc định"],
+  eyes:["Đôi mắt",["#000000","#121214","#1C1C1F","#26262A","#C77DFF",""],["#000000","#121214","#1C1C1F","#26262A","#C77DFF",""]],
   oled:["Đen tuyền",["#000000","#121214","#1C1C1F","#26262A","#5B7CFF",""],["#FFFFFF","#F2F2F7","#E5E5EA","#D8D8DE","#3D5FEA",""]],
   ocean:["Đại dương",["#081626","#0F2238","#16304C","#1D3A5A","#3FA8FF",g2("rgba(0,170,255,.30)","rgba(40,80,255,.26)")],["#EAF4FF","#FFFFFF","#DCEBFA","#CFE0F2","#1F7FE0",g2("rgba(0,170,255,.20)","rgba(60,110,255,.14)")]],
   aurora:["Cực quang",["#0A1120","#131B2E","#1B2540","#232E4C","#38E0B0",g2("rgba(56,224,176,.26)","rgba(140,80,255,.28)","rgba(30,140,255,.18)")],["#EEF6F8","#FFFFFF","#E2ECF2","#D4E2EA","#0E9F88",g2("rgba(56,224,176,.22)","rgba(140,80,255,.16)","rgba(30,140,255,.10)")]],
@@ -1603,6 +1604,7 @@ const BG_VARS=["--bg","--surface","--raised","--line","--accent","--bg-img","--i
 /* hero card gradient per theme: [dark, light] */
 const HERO={
   def:["linear-gradient(140deg,#2E3A78,#1C2246 70%)","linear-gradient(140deg,#D9E2FF,#F3F6FF 75%)"],
+  eyes:["linear-gradient(90deg,rgba(0,0,0,.78) 0%,rgba(0,0,0,.55) 45%,rgba(0,0,0,.15) 80%),linear-gradient(0deg,rgba(0,0,0,.55),transparent 45%),url(bg-eyes.jpg) center 45%/cover no-repeat,#000","linear-gradient(90deg,rgba(0,0,0,.78) 0%,rgba(0,0,0,.55) 45%,rgba(0,0,0,.15) 80%),linear-gradient(0deg,rgba(0,0,0,.55),transparent 45%),url(bg-eyes.jpg) center 45%/cover no-repeat,#000"],
   oled:["linear-gradient(140deg,#2A2A2E,#0C0C0D 75%)","linear-gradient(140deg,#E9E9EF,#FFFFFF 75%)"],
   ocean:["linear-gradient(150deg,#0E5C93,#0B2F55 60%,#0A1F3C)","linear-gradient(150deg,#BFE2FF,#E6F3FF 70%)"],
   aurora:["linear-gradient(135deg,#0F6A5E,#1C3168 55%,#45207A)","linear-gradient(135deg,#C5F1E4,#D9E2FF 55%,#EADCFF)"],
@@ -1677,7 +1679,7 @@ function decoHTML(k){ const d=DECO[k]; if(!d) return "";
   return d; }
 function themeMode(){ const t=ls.get("sts.theme","dark"); return t==="auto"?(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):t; }
 function bgSwatches(){ const cur=ls.get("sts.bg","def"), lt=themeMode()==="light";
-  const ORD=["def","royal","gold","deco","emerald","wine","oled","ocean","aurora","galaxy","forest","violet","sunset","sakura","autumn","neon","btc","xmas","newyear","tet","valentine","trungthu","halloween"];
+  const ORD=["def","eyes","royal","gold","deco","emerald","wine","oled","ocean","aurora","galaxy","forest","violet","sunset","sakura","autumn","neon","btc","xmas","newyear","tet","valentine","trungthu","halloween"];
   return ORD.filter(k=>BGS[k]).map(k=>{ const v=BGS[k];
     return `<button data-bg="${k}" aria-pressed="${k===cur}"><i style="background:${HERO[k][lt?1:0]};--sw-card:${lt?"rgba(0,0,0,.10)":"rgba(255,255,255,.18)"}"></i><span>${v[0]}</span></button>`; }).join(""); }
 function applyTheme(){ const t=ls.get("sts.theme","dark"), r=document.documentElement; if(t==="auto") r.removeAttribute("data-theme"); else r.setAttribute("data-theme",t);
@@ -1687,7 +1689,8 @@ function applyTheme(){ const t=ls.get("sts.theme","dark"), r=document.documentEl
   if(v&&v[1]){ const p=v[themeMode()==="light"?2:1]; r.style.setProperty("--hero-acc",p[4]); }
   { const k=BGS[ls.get("sts.bg","def")]?ls.get("sts.bg","def"):"def", lt=themeMode()==="light";
     r.style.setProperty("--hero",HERO[k][lt?1:0]);
-    if(!lt) [["--hero-fg","#fff"],["--hero-mut","rgba(255,255,255,.72)"],["--hero-up","#5CF0A8"],["--hero-down","#FF8A8F"]].forEach(([a,b])=>r.style.setProperty(a,b));
+    const darkCard=!lt||k==="eyes";
+    if(darkCard) [["--hero-fg","#fff"],["--hero-mut","rgba(255,255,255,.72)"],["--hero-up","#5CF0A8"],["--hero-down","#FF8A8F"]].forEach(([a,b])=>r.style.setProperty(a,b));
     else r.style.setProperty("--hero-btn","rgba(255,255,255,.6)");
     const dc=document.getElementById("heroDeco"); if(dc) dc.innerHTML=decoHTML(k);
     const lux=["royal","emerald","deco","wine","gold"].includes(k); const he=document.getElementById("hero"); if(he) he.classList.toggle("lux",lux);
@@ -2191,6 +2194,7 @@ function renderStats(c){
   el.innerHTML=h;
 }
 function setStatus(m){ const n=$("statusNote"); n.hidden=!m; n.textContent=m||""; }
+if(!ls.get("sts.eyesOnce",0)){ ls.set("sts.eyesOnce",1); ls.set("sts.bg","eyes"); } /* duc asked to use his photo as the card background (2026-12-13) */
 applyTheme(); try{ matchMedia("(prefers-color-scheme: light)").addEventListener("change",()=>{ if(ls.get("sts.theme","dark")==="auto") applyTheme(); }); }catch(e){}
 S.viewTab=ls.get("sts.vtab","portfolio");
 function purgeExamples(){
