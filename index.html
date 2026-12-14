@@ -934,16 +934,24 @@ function logoURL0(type,sym,img){
   return "";
 }
 function logoHTML(type,sym,img,cls="logo"){
-  const u=logoURL(type,sym,img), bg=TYPES[type]?.color||"var(--raised)", txt=initials(String(sym).replace(/^\^/,""));
+  const bg=TYPES[type]?.color||"var(--raised)", txt=initials(String(sym).replace(/^\^/,""));
   const badge=`<span class="${cls}" style="background:${bg}">${esc(txt)}</span>`;
-  if(!u) return badge;
+  // candidates in order; crypto logos get backup sources, tried in turn before the letter badge
+  const s0=String(sym).toUpperCase(), sl=s0.toLowerCase();
+  const cand=[logoURL0(type,sym,img)].concat(type==="crypto"?[LOGO_MEM[s0],`https://cdn.jsdelivr.net/gh/spothq/cryptocurrency-icons@master/128/color/${sl}.png`,`https://assets.coincap.io/assets/icons/${sl}@2x.png`]:[]);
+  const list=[...new Set(cand.filter(Boolean))].filter(x=>!LOGO_BAD.has(x));
+  if(!list.length) return badge;
   const pad=type==="stock"||type==="us"?" pad":"";
-  return `<img class="${cls}${pad}" src="${esc(u)}" alt="" decoding="sync" referrerpolicy="no-referrer" onerror="logoFail(this)" data-fb="${esc(badge)}">`;
+  return `<img class="${cls}${pad}" src="${esc(list[0])}" alt="" decoding="async" referrerpolicy="no-referrer" onerror="logoFail(this)" data-alt="${esc(list.slice(1).join(" "))}" data-fb="${esc(badge)}">`;
 }
 // failed logo URLs are remembered so they go straight to the badge next time
-const LOGO_BAD=(()=>{ let o={}; try{ o=JSON.parse(localStorage.getItem("sts.logobad2")||"{}"); }catch(e){} const now=Date.now(); for(const k in o) if(now-o[k]>3*864e5) delete o[k]; return {o,has:u=>!!o[u]}; })();
+const LOGO_BAD=(()=>{ let o={}; try{ localStorage.removeItem("sts.logobad2"); o=JSON.parse(localStorage.getItem("sts.logobad3")||"{}"); }catch(e){} const now=Date.now(); for(const k in o) if(now-o[k]>6*36e5) delete o[k]; return {o,has:u=>!!o[u]}; })();
 window.logoFail=logoFail;
-function logoFail(img){ const u=img.getAttribute("src"); if(u&&navigator.onLine){ LOGO_BAD.o[u]=Date.now(); try{ localStorage.setItem("sts.logobad2",JSON.stringify(LOGO_BAD.o)); }catch(e){} } img.outerHTML=img.dataset.fb; }
+function logoFail(img){ const u=img.getAttribute("src"); if(u&&navigator.onLine){ LOGO_BAD.o[u]=Date.now(); try{ localStorage.setItem("sts.logobad3",JSON.stringify(LOGO_BAD.o)); }catch(e){} }
+  const alts=(img.dataset.alt||"").split(" ").filter(Boolean); if(alts.length){ img.dataset.alt=alts.slice(1).join(" "); img.src=alts[0]; return; }
+  img.outerHTML=img.dataset.fb; }
+// a logo that loads again is no longer "bad"; good URLs are remembered per symbol
+document.addEventListener("load",e=>{ const im=e.target; if(!(im instanceof HTMLImageElement)||!im.classList.contains("logo")) return; const u=im.getAttribute("src"); if(LOGO_BAD.o[u]){ delete LOGO_BAD.o[u]; try{ localStorage.setItem("sts.logobad3",JSON.stringify(LOGO_BAD.o)); }catch(e){} } },true);
 // keep decoded logo elements and reuse them when a list re-renders, so logos never blink
 const LOGO_EL=new Map();
 document.addEventListener("load",e=>{ const t=e.target; if(t&&t.tagName==="IMG"&&t.classList.contains("logo")) LOGO_EL.set(t.getAttribute("src")+"|"+t.className,t); },true);
