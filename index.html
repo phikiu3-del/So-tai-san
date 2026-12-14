@@ -503,6 +503,12 @@ input/* compact portfolio switcher + header buttons */
 .hero .total{margin:14px 0 18px;font-size:clamp(34px,10vw,46px);font-weight:700;letter-spacing:-.035em;line-height:1;white-space:nowrap}
 .hero .total .cur{font-size:.5em;font-weight:600;letter-spacing:0;margin-left:.28em;opacity:.72;vertical-align:.42em}
 .hero .total .cur.pre{margin:0 .18em 0 0}
+.sgoal{margin-left:auto;width:110px;text-align:right;font:inherit;font-size:16px;font-weight:600;color:var(--text);background:var(--raised);border:0;border-radius:10px;padding:7px 10px;user-select:text;-webkit-user-select:text}
+.hGoal{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:11.5px;color:var(--hero-mut,var(--muted));font-variant-numeric:tabular-nums}
+.hGoal b{font-size:11px;font-weight:600;color:var(--hero-mut,var(--muted))}
+.hGoal .gb{flex:1;height:3px;border-radius:3px;background:rgba(255,255,255,.16);overflow:hidden}
+.hGoal .gb i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,#E9C46A,#F7E3A1);box-shadow:0 0 6px rgba(233,196,106,.6)}
+[data-mode-light] .hero:not(.lux) .hGoal .gb{background:rgba(0,0,0,.12)}
 .hPl{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding-top:14px;border-top:1px solid rgba(255,255,255,.14);position:relative}
 :root[data-mode-light] .hPl{border-top-color:rgba(0,0,0,.1)}
 .hPl>div{display:flex;flex-direction:column;gap:4px;min-width:0}
@@ -612,6 +618,7 @@ html.navgap .bkbar{bottom:82px}
       <div><span class="k">24 giờ</span><span id="pl24"></span></div>
       <div><span class="k">Từ đầu đến nay</span><span id="plAll"></span></div>
     </div>
+    <div class="hGoal" id="hGoal" hidden><div class="gb"><i id="goalBar"></i></div><b id="goalPct"></b></div>
   </section>
 
   <div class="notice" id="statusNote" hidden></div>
@@ -786,6 +793,9 @@ function render(){
   $("total").innerHTML=moneyHTML(money(c.value));
   $("pl24").innerHTML=plHTML(c.ch24,c.v24);
   $("plAll").innerHTML=plHTML(c.total,c.bought);
+  { const g=Number(ls.get("sts.goal",100000))||0, gv=g*fx("USD"), pct=gv>0?c.value/gv*100:0; $("hGoal").hidden=!(g>0);
+    if(g>0){ $("goalPct").textContent=pct.toLocaleString("vi-VN",{maximumFractionDigits:pct<10?1:1,minimumFractionDigits:1})+" %";
+      $("goalBar").style.width=Math.max(0,Math.min(100,pct))+"%"; } }
   $("exampleNote").hidden=!Object.values(S.txs).some(t=>t.example);
   document.querySelectorAll("[data-main]").forEach(b=>b.setAttribute("aria-selected",b.dataset.main===S.main));
   $("overview").hidden=S.main!=="overview"; $("txView").hidden=S.main!=="tx";
@@ -1537,6 +1547,7 @@ function settingsSheet(){
         <div class="sseg" id="s_theme">${TH.map(([k,l])=>`<button data-t="${k}" aria-pressed="${k===ls.get("sts.theme","dark")}">${l}</button>`).join("")}</div></div>
       <div class="srow stack"><div class="srh">${I("#BF5AF2",'<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.8 1.7-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.7 1.7-1.7H16a5 5 0 0 0 5-5c0-4-4-7.2-9-7.2z"/><circle cx="7.5" cy="11.5" r="1.2"/><circle cx="10.5" cy="7.5" r="1.2"/><circle cx="15" cy="7.5" r="1.2"/>')}<b>Nền chủ đề</b></div>
         <div class="bgs" id="s_bg">${bgSwatches()}</div></div>
+      <div class="srow">${I("#E9C46A",'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>')}<span class="stx"><b>Mục tiêu tài sản</b><span>Đô la Mỹ, để 0 là ẩn</span></span><input class="sgoal" id="s_goal" type="text" inputmode="numeric" value="${Number(ls.get("sts.goal",100000)).toLocaleString("en-US")}" aria-label="Mục tiêu tài sản (USD)"></div>
     </div>
 
     <div class="shd">Dùng như app</div>
@@ -1556,6 +1567,8 @@ function settingsSheet(){
   q("s_autos").onclick=autosSheet;
   q("s_ccy").onclick=e=>{ const b=e.target.closest("[data-c]"); if(!b) return; setView(b.dataset.c); pg.querySelectorAll("#s_ccy button").forEach(x=>x.setAttribute("aria-pressed",x===b)); };
   q("s_theme").onclick=e=>{ const b=e.target.closest("[data-t]"); if(!b) return; ls.set("sts.theme",b.dataset.t); applyTheme(); pg.querySelectorAll("#s_theme button").forEach(x=>x.setAttribute("aria-pressed",x===b)); q("s_bg").innerHTML=bgSwatches(); };
+  q("s_goal").oninput=e=>{ const n=Math.max(0,Number(e.target.value.replace(/[^\d]/g,""))||0); ls.set("sts.goal",n); render(); };
+  q("s_goal").onblur=e=>{ e.target.value=Number(ls.get("sts.goal",100000)).toLocaleString("en-US"); };
   q("s_bg").onclick=e=>{ const b=e.target.closest("[data-bg]"); if(!b) return; ls.set("sts.bg",b.dataset.bg); applyTheme(); pg.querySelectorAll("#s_bg button").forEach(x=>x.setAttribute("aria-pressed",x===b)); };
 }
 
