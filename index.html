@@ -553,6 +553,20 @@ input/* compact portfolio switcher + header buttons */
 .hPl>div>span:last-child{white-space:normal}
 .hPl .tri{margin-left:6px}
 #hero{padding:14px 18px 12px}
+/* animated photo themes: wind-blown petals/leaves, eye glow + blink, fireflies, sun rays */
+.deco i.wp{top:var(--y);left:-14px;width:var(--s);height:calc(var(--s)*.7);background:var(--c);border-radius:80% 0 80% 0;opacity:.85;filter:none;box-shadow:0 0 3px rgba(0,0,0,.15);animation:wind var(--d) linear var(--w) infinite}
+.deco i.wp.lf2{border-radius:0 80% 0 80%;height:var(--s)}
+@keyframes wind{0%{transform:translate(0,0) rotate(0)}25%{transform:translate(110px,calc(var(--dy)*.2)) rotate(120deg)}50%{transform:translate(220px,calc(var(--dy)*.7)) rotate(250deg)}75%{transform:translate(330px,calc(var(--dy)*.5)) rotate(380deg)}100%{transform:translate(460px,var(--dy)) rotate(520deg)}}
+.deco i.glow{left:var(--x);top:var(--y);width:70px;height:70px;margin:-35px 0 0 -35px;border-radius:50%;background:radial-gradient(circle,var(--c),transparent 65%);opacity:.6;filter:none;mix-blend-mode:screen;animation:eyeglow 3.2s ease-in-out infinite}
+@keyframes eyeglow{0%,100%{opacity:.35;transform:scale(.85)}50%{opacity:.95;transform:scale(1.15)}}
+.deco i.lid{left:var(--x);top:var(--y);width:var(--w2);height:34%;transform:translate(-50%,-50%) scaleY(0);transform-origin:50% 0;border-radius:50%;background:#050505;opacity:1;filter:none;animation:blink 5s ease-in-out infinite}
+@keyframes blink{0%,90%,100%{transform:translate(-50%,-50%) scaleY(0)}94%{transform:translate(-50%,-50%) scaleY(1)}}
+.deco i.ffy{left:var(--x);top:var(--y);width:5px;height:5px;background:#9FE7FF;box-shadow:0 0 8px 3px rgba(80,190,255,.8);opacity:.9;filter:none;animation:ffly var(--d) ease-in-out var(--w) infinite alternate}
+@keyframes ffly{0%{transform:translate(0,0);opacity:.2}50%{opacity:1}100%{transform:translate(18px,-22px);opacity:.3}}
+.deco i.ray{top:-30%;left:30%;width:28%;height:170%;border-radius:0;background:linear-gradient(90deg,transparent,rgba(255,240,190,.22),transparent);transform:rotate(25deg);filter:blur(4px);opacity:.8;animation:ray 6s ease-in-out infinite}
+.deco i.ray.r2{left:55%;width:16%;animation-delay:-3s}
+@keyframes ray{0%,100%{opacity:.25}50%{opacity:.85}}
+@media (prefers-reduced-motion:reduce){.deco i.wp,.deco i.glow,.deco i.lid,.deco i.ffy,.deco i.ray{animation:none}.deco i.wp{left:var(--y)}}
 input.sw{appearance:none;-webkit-appearance:none;flex:none;width:51px;height:31px;border-radius:999px;background:var(--raised);position:relative;cursor:pointer;transition:background .25s;margin:0}
 input.sw::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 3px 8px rgba(0,0,0,.15),0 1px 1px rgba(0,0,0,.16);transition:transform .25s cubic-bezier(.3,1.2,.5,1)}
 input.sw:checked{background:#30D158}
@@ -1667,6 +1681,8 @@ const DECO={
   sunset:SVGW("0 0 140 90",'<circle cx="95" cy="95" r="42" fill="#FFB36B" opacity=".9"/><g stroke="#FFD2A0" stroke-width="3" stroke-linecap="round" opacity=".8"><path d="M95 40V28M60 55l-8-8M130 55l8-8M44 88H32"/></g>'),
   gold:SVGW("0 0 120 100",'<g stroke="#7A5A10" stroke-width="2"><ellipse cx="80" cy="88" rx="30" ry="9" fill="#E9BE4A"/><path d="M50 74v14M110 74v14" /><rect x="50" y="74" width="60" height="14" fill="#D9A93A" stroke="none"/><ellipse cx="80" cy="74" rx="30" ry="9" fill="#F5D271"/><rect x="50" y="58" width="60" height="16" fill="#D9A93A" stroke="none"/><ellipse cx="80" cy="58" rx="30" ry="9" fill="#FADF8C"/><text x="80" y="63" font-size="13" font-weight="800" fill="#7A5A10" stroke="none" text-anchor="middle">$</text></g>'),
   xmas:"snow",
+  eyes:"eyes", ph0:"petW", ph5:"petW", ph9:"petW", ph11:"petW", ph6:"petMix", ph14:"petP", ph12:"petP", ph8:"petP", ph3:"petP",
+  ph10:"leaves", ph7:"sun", ph2:"sun", ph4:"ff", ph1:"tw", ph13:"tw",
   royal:"royal", emerald:"emerald", deco:"deco", wine:"wine",
   trungthu:"trungthu", valentine:"valentine", halloween:"halloween", newyear:"newyear",
   tet:"tet", btc:"btc", sakura:"sakura", galaxy:"galaxy", autumn:"autumn", neon:"neon"
@@ -1695,6 +1711,14 @@ const DSV={
 const TREE=SVGW("0 0 110 140",'<path d="M55 6l4 9 10 1-8 6 3 10-9-6-9 6 3-10-8-6 10-1z" fill="#FFD54A"/><g fill="#3E8E4E"><path d="M55 26 30 62h50z"/><path d="M55 44 22 90h66z"/><path d="M55 64 12 120h86z"/></g><rect x="49" y="120" width="12" height="16" rx="2" fill="#7A4A2A"/><g><circle cx="44" cy="58" r="4" fill="#E8484F"/><circle cx="68" cy="80" r="4" fill="#FFD54A"/><circle cx="38" cy="96" r="4" fill="#5FB8FF"/><circle cx="72" cy="108" r="4" fill="#E8484F"/><circle cx="56" cy="88" r="3.5" fill="#fff"/><circle cx="28" cy="112" r="3.5" fill="#FFD54A"/></g>');
 function decoHTML(k){ const d=DECO[k]; if(!d) return "";
   const dots=(n,cls,big)=>Array.from({length:n},(_,i)=>`<i class="${cls}" style="--x:${cls==="tw"?42+(i*37+11)%56:(i*37+11)%100}%;--y:${(i*23+9)%80}%;--s:${cls==="ht"?10+i%3*4:big?(3+i%3*1.5):(4+i%2*2)}px;--d:${cls==="tw"?2.4+i%4*.7:7+i%5*1.6}s;--w:-${(i*1.3)%8}s">${cls==="ht"?"♥":""}</i>`).join("");
+  const wind=(n,cols,size)=>Array.from({length:n},(_,i)=>`<i class="wp" style="--y:${(i*29+5)%85}%;--s:${size+(i%3)*3}px;--c:${cols[i%cols.length]};--d:${6+(i%5)*1.7}s;--w:-${(i*1.9)%10}s;--dy:${40+(i%4)*25}px"></i>`).join("");
+  if(d==="eyes") return '<i class="glow" style="--x:20%;--y:37%;--c:rgba(255,40,40,.55)"></i><i class="glow" style="--x:71%;--y:34%;--c:rgba(200,120,255,.55)"></i><i class="lid" style="--x:20%;--y:37%;--w2:15%"></i><i class="lid" style="--x:71%;--y:34%;--w2:20%"></i>';
+  if(d==="petW") return wind(14,["#FFFFFF","#FFF6E8","#FFE9F1"],7);
+  if(d==="petP") return wind(14,["#FFC1D6","#FFD9E6","#FF9EC1"],7);
+  if(d==="petMix") return wind(14,["#FFC1D6","#FFFFFF","#FFE08A","#FF8FA8"],7);
+  if(d==="leaves") return wind(10,["#E8692B","#C9471B","#F2B33D","#B5321A"],10).replace(/class="wp"/g,'class="wp lf2"');
+  if(d==="sun") return '<i class="ray"></i><i class="ray r2"></i>'+dots(10,"tw",1);
+  if(d==="ff") return Array.from({length:12},(_,i)=>`<i class="ffy" style="--x:${(i*37+7)%95}%;--y:${(i*23+11)%85}%;--d:${4+(i%4)*1.3}s;--w:-${(i*1.1)%5}s"></i>`).join("");
   if(d==="snow") return TREE.replace('class="dk"','class="dk fest" style="height:78%;right:6px;bottom:-6px"')+dots(14,"");
   if(d==="tw") return dots(12,"tw",1);
   if(d==="tet") return DSV.tet+dots(8,"gd");
