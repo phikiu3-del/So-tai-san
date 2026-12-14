@@ -141,6 +141,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .empty b{display:block;color:var(--fg);font-size:17px;margin-bottom:4px}
 
 .masked .mask{filter:blur(8px);user-select:none}
+.masked svg text.mask{fill:transparent!important;filter:none} /* iOS Safari ignores CSS blur on SVG text: hide chart axis values instead */
 
 /* sheet */
 .overlay{position:fixed;inset:0;background:rgba(4,6,14,.6);display:flex;align-items:flex-end;justify-content:center;z-index:50}
