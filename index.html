@@ -456,6 +456,10 @@ html::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;ba
 .bgs button:active i{transform:scale(.94)}
 .bgs button[aria-pressed="true"]{color:var(--fg);font-weight:600}
 .bgs button{justify-content:flex-start}.bgs span{line-height:1.2;min-height:15px;font-size:11.5px;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.bgs i.addi{display:grid;place-items:center;background:var(--raised);box-shadow:inset 0 0 0 1.5px var(--ios-edge)}
+.bgs i.addi::before,.bgs i.addi::after{display:none}
+.bgs i.addi svg{width:26px;height:26px;stroke:var(--ios-blue);stroke-width:2.4;fill:none;stroke-linecap:round}
+.bgs b.bgx{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;background:#3A3A3C;color:#fff;font-size:15px;line-height:21px;text-align:center;z-index:2;box-shadow:0 0 0 2px var(--bg)}
 .bgs button[aria-pressed="true"] i{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--ios-blue)}
 /* Hero card: rounded "khung" around the balance, gradient + decoration from the chosen theme */
 .hero{position:relative;isolation:isolate;overflow:hidden;border-radius:28px;padding:24px 20px 26px;min-height:200px;display:flex;flex-direction:column;justify-content:center;gap:6px;background:var(--hero);color:var(--hero-fg,var(--fg));box-shadow:inset 0 0 0 .5px rgba(255,255,255,.10),0 10px 30px rgba(0,0,0,.25)}
@@ -1547,8 +1551,10 @@ function settingsSheet(){
       <div class="srow stack"><div class="srh">${I("#5E5CE6",'<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>')}<b>Giao diện</b></div>
         <div class="sseg" id="s_theme">${TH.map(([k,l])=>`<button data-t="${k}" aria-pressed="${k===ls.get("sts.theme","dark")}">${l}</button>`).join("")}</div></div>
       <div class="srow stack"><div class="srh">${I("#BF5AF2",'<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.8 1.7-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.7 1.7-1.7H16a5 5 0 0 0 5-5c0-4-4-7.2-9-7.2z"/><circle cx="7.5" cy="11.5" r="1.2"/><circle cx="10.5" cy="7.5" r="1.2"/><circle cx="15" cy="7.5" r="1.2"/>')}<b>Nền chủ đề</b></div>
-        <div class="bgs" id="s_bg">${bgSwatches()}</div></div>
+        <div class="bgs" id="s_bg">${bgSwatches()}</div><input type="file" id="s_bgf" accept="image/*,video/*" hidden></div>
       <div class="srow">${I("#E9C46A",'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>')}<span class="stx"><b>Mục tiêu tài sản</b><span>Đô la Mỹ, để 0 là ẩn</span></span><input class="sgoal" id="s_goal" type="text" inputmode="numeric" value="${Number(ls.get("sts.goal",100000)).toLocaleString("en-US")}" aria-label="Mục tiêu tài sản (USD)"></div>
+      <label class="srow" for="s_mus">${I("#FF2D55",'<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>')}<span class="stx"><b>Nhạc nền</b><span id="s_musV">${esc(ls.get("sts.musicName","")||"Chưa chọn bài")}</span></span><input type="checkbox" class="sw" id="s_mus" ${ls.get("sts.musicOn",false)?"checked":""}></label>
+      <button class="srow" id="s_musPick">${I("#FF9500",'<path d="M12 16V4M7 9l5-5 5 5"/><path d="M5 20h14"/>')}<span class="stx"><b>Chọn nhạc hoặc video</b><span>App phát tiếng của tệp, lặp lại</span></span>${CHEV}</button><input type="file" id="s_musf" accept="audio/*,video/*" hidden>
     </div>
 
     <div class="shd">Dùng như app</div>
@@ -1570,7 +1576,17 @@ function settingsSheet(){
   q("s_theme").onclick=e=>{ const b=e.target.closest("[data-t]"); if(!b) return; ls.set("sts.theme",b.dataset.t); applyTheme(); pg.querySelectorAll("#s_theme button").forEach(x=>x.setAttribute("aria-pressed",x===b)); q("s_bg").innerHTML=bgSwatches(); };
   q("s_goal").oninput=e=>{ const n=Math.max(0,Number(e.target.value.replace(/[^\d]/g,""))||0); ls.set("sts.goal",n); render(); };
   q("s_goal").onblur=e=>{ e.target.value=Number(ls.get("sts.goal",100000)).toLocaleString("en-US"); };
-  q("s_bg").onclick=e=>{ const b=e.target.closest("[data-bg]"); if(!b) return; ls.set("sts.bg",b.dataset.bg); applyTheme(); pg.querySelectorAll("#s_bg button").forEach(x=>x.setAttribute("aria-pressed",x===b)); };
+  q("s_mus").onchange=e=>{ ls.set("sts.musicOn",e.target.checked); if(e.target.checked){ if(!ls.get("sts.musicName","")){ e.target.checked=false; ls.set("sts.musicOn",false); q("s_musf").click(); return; } musLoad().then(musPlay); } else musStop(); };
+  q("s_musPick").onclick=()=>q("s_musf").click();
+  q("s_musf").onchange=async e=>{ const f=e.target.files&&e.target.files[0]; e.target.value=""; if(!f) return;
+    if(f.size>150e6){ toast("Tệp quá lớn (tối đa 150 MB)"); return; }
+    try{ await idb.set("music",f); musReset(); ls.set("sts.musicName",(f.name||"Nhạc của anh").replace(/\.[^.]+$/,"")); ls.set("sts.musicOn",true);
+      q("s_musV").textContent=ls.get("sts.musicName",""); q("s_mus").checked=true; await musLoad(); musPlay(); toast("Đã đặt nhạc nền"); }catch(err){ toast("Không lưu được tệp này"); } };
+  q("s_bgf").onchange=async e=>{ const f=e.target.files&&e.target.files[0]; e.target.value=""; if(!f) return; toast("Đang thêm nền…");
+    try{ await addMyBg(f); q("s_bg").innerHTML=bgSwatches(); toast("Đã thêm nền mới"); }catch(err){ toast(err&&err.message||"Không thêm được tệp này"); } };
+  q("s_bg").onclick=e=>{ if(e.target.closest("[data-add]")){ q("s_bgf").click(); return; }
+    const x=e.target.closest("[data-del]"); if(x){ e.stopPropagation(); if(confirm("Xoá nền này?")){ delMyBg(x.dataset.del); q("s_bg").innerHTML=bgSwatches(); } return; }
+    const b=e.target.closest("[data-bg]"); if(!b) return; ls.set("sts.bg",b.dataset.bg); applyTheme(); pg.querySelectorAll("#s_bg button").forEach(x=>x.setAttribute("aria-pressed",x===b)); };
 }
 
 /* ---------- auto backup: daily in-app snapshot + evening one-tap file save ---------- */
@@ -1747,6 +1763,7 @@ const DSV={
 const TREE=SVGW("0 0 110 140",'<path d="M55 6l4 9 10 1-8 6 3 10-9-6-9 6 3-10-8-6 10-1z" fill="#FFD54A"/><g fill="#3E8E4E"><path d="M55 26 30 62h50z"/><path d="M55 44 22 90h66z"/><path d="M55 64 12 120h86z"/></g><rect x="49" y="120" width="12" height="16" rx="2" fill="#7A4A2A"/><g><circle cx="44" cy="58" r="4" fill="#E8484F"/><circle cx="68" cy="80" r="4" fill="#FFD54A"/><circle cx="38" cy="96" r="4" fill="#5FB8FF"/><circle cx="72" cy="108" r="4" fill="#E8484F"/><circle cx="56" cy="88" r="3.5" fill="#fff"/><circle cx="28" cy="112" r="3.5" fill="#FFD54A"/></g>');
 function decoHTML(k){ const d=DECO[k]; if(!d) return "";
   /* real moving scene (looped clip from duc's live-photo recording), not CSS particles */
+  if(d==="myv") return MYURL[k]?`<video class="lvv" src="${MYURL[k]}" autoplay muted loop playsinline webkit-playsinline disablepictureinpicture preload="auto"></video><b class="lvo"></b>`:"";
   if(d==="live") return `<video class="lvv" src="bg/${k}.mp4" poster="bg/${k}.jpg" autoplay muted loop playsinline webkit-playsinline disablepictureinpicture preload="auto"></video><b class="lvo"></b>`;
   const dots=(n,cls,big)=>Array.from({length:n},(_,i)=>`<i class="${cls}" style="--x:${cls==="tw"?42+(i*37+11)%56:(i*37+11)%100}%;--y:${(i*23+9)%80}%;--s:${cls==="ht"?10+i%3*4:big?(3+i%3*1.5):(4+i%2*2)}px;--d:${cls==="tw"?2.4+i%4*.7:7+i%5*1.6}s;--w:-${(i*1.3)%8}s">${cls==="ht"?"♥":""}</i>`).join("");
   const wind=(n,cols,size)=>Array.from({length:n},(_,i)=>`<i class="wp" style="--y:${(i*29+5)%85}%;--s:${size+(i%3)*3}px;--c:${cols[i%cols.length]};--d:${6+(i%5)*1.7}s;--w:-${(i*1.9)%10}s;--dy:${40+(i%4)*25}px"></i>`).join("");
@@ -1770,10 +1787,51 @@ function decoHTML(k){ const d=DECO[k]; if(!d) return "";
   if(DSV[d]) return DSV[d];
   return d; }
 function themeMode(){ const t=ls.get("sts.theme","dark"); return t==="auto"?(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):t; }
+/* background music (2026-12-18): duc picks an audio or video file; its sound loops. iOS only starts sound after a tap */
+const MUS={el:null,url:null};
+function musEl(){ if(!MUS.el){ const v=document.createElement("video"); v.setAttribute("playsinline",""); v.setAttribute("webkit-playsinline",""); v.playsInline=true; v.loop=true; v.preload="auto";
+  v.style.cssText="position:fixed;left:-10px;top:-10px;width:1px;height:1px;opacity:0;pointer-events:none"; document.body.appendChild(v); MUS.el=v; } return MUS.el; }
+async function musLoad(){ if(MUS.url) return true; let b=null; try{ b=await idb.get("music"); }catch(e){} if(!b) return false;
+  MUS.url=URL.createObjectURL(b); const v=musEl(); v.src=MUS.url; v.volume=.7; return true; }
+function musPlay(){ if(!ls.get("sts.musicOn",false)||!MUS.url||document.visibilityState!=="visible") return; const v=musEl(); if(v.paused) v.play().catch(()=>{}); }
+function musStop(){ if(MUS.el) MUS.el.pause(); }
+function musReset(){ if(MUS.url){ URL.revokeObjectURL(MUS.url); MUS.url=null; } }
+/* duc's own backgrounds (2026-12-18): photos or videos picked in Cài đặt, blobs kept in IndexedDB "bg:<id>" */
+const MYURL={}, MY_OV="linear-gradient(90deg,rgba(0,0,0,.62) 0%,rgba(0,0,0,.38) 55%,rgba(0,0,0,.22) 100%),linear-gradient(0deg,rgba(0,0,0,.42),transparent 60%)";
+function myBgs(){ const l=ls.get("sts.myBgs",[]); return Array.isArray(l)?l:[]; }
+function regMy(b){ const pal=["#000000","#121214","#1C1C1F","#26262A","#FFB8D0",""]; BGS[b.id]=[b.name,pal,pal];
+  const u=b.type==="image"&&MYURL[b.id]?MYURL[b.id]:b.thumb; const h=`${MY_OV},${u?`url(${u}) center/cover no-repeat,`:""}#000`; HERO[b.id]=[h,h];
+  if(b.type==="video") DECO[b.id]="myv"; else delete DECO[b.id]; }
+async function loadMyBgs(){ const l=myBgs(); l.forEach(regMy); let hit=false;
+  for(const b of l){ try{ const bl=await idb.get("bg:"+b.id); if(bl){ MYURL[b.id]=URL.createObjectURL(bl); regMy(b); if(b.id===ls.get("sts.bg","def")) hit=true; } }catch(e){} }
+  if(hit) applyTheme(); }
+function canvasOf(src,w,h,maxW){ const sc=Math.min(1,maxW/w), c=document.createElement("canvas"); c.width=Math.round(w*sc); c.height=Math.round(h*sc); c.getContext("2d").drawImage(src,0,0,c.width,c.height); return c; }
+function vidThumb(f){ return new Promise(res=>{ const v=document.createElement("video"), u=URL.createObjectURL(f); let done=false;
+  const fin=t=>{ if(done) return; done=true; try{ v.pause(); }catch(e){} URL.revokeObjectURL(u); res(t); };
+  v.muted=true; v.playsInline=true; v.preload="auto"; v.src=u;
+  v.addEventListener("loadeddata",()=>{ try{ v.currentTime=Math.min(.2,(v.duration||1)/4); }catch(e){} });
+  v.addEventListener("seeked",()=>{ try{ fin(canvasOf(v,v.videoWidth,v.videoHeight,320).toDataURL("image/jpeg",.7)); }catch(e){ fin(""); } });
+  v.addEventListener("error",()=>fin("")); setTimeout(()=>fin(""),6000); v.play().catch(()=>{}); }); }
+function imgShrink(f){ return new Promise((res,rej)=>{ const im=new Image(), u=URL.createObjectURL(f);
+  im.onload=()=>{ const big=canvasOf(im,im.naturalWidth,im.naturalHeight,1400), th=canvasOf(im,im.naturalWidth,im.naturalHeight,320).toDataURL("image/jpeg",.7);
+    big.toBlob(b=>{ URL.revokeObjectURL(u); b?res({blob:b,thumb:th}):rej(new Error("Không đọc được ảnh")); },"image/jpeg",.86); };
+  im.onerror=()=>{ URL.revokeObjectURL(u); rej(new Error("Không đọc được ảnh này")); }; im.src=u; }); }
+async function addMyBg(f){ const isV=/^video\//.test(f.type)||/\.(mov|mp4|m4v|webm)$/i.test(f.name||"");
+  if(!isV&&!/^image\//.test(f.type)) throw new Error("Chỉ nhận ảnh hoặc video");
+  if(isV&&f.size>80e6) throw new Error("Video quá dài, chọn đoạn ngắn hơn (dưới 80 MB)");
+  let blob=f, thumb=""; if(isV) thumb=await vidThumb(f); else { const r=await imgShrink(f); blob=r.blob; thumb=r.thumb; }
+  const id="my"+Date.now().toString(36); await idb.set("bg:"+id,blob);
+  const l=myBgs(); let n=1; while(l.some(b=>b.name==="Của anh "+n)) n++;
+  const b={id,type:isV?"video":"image",name:"Của anh "+n,thumb}; l.unshift(b); ls.set("sts.myBgs",l);
+  MYURL[id]=URL.createObjectURL(blob); regMy(b); ls.set("sts.bg",id); applyTheme(); }
+function delMyBg(id){ ls.set("sts.myBgs",myBgs().filter(b=>b.id!==id)); idb.del("bg:"+id).catch(()=>{});
+  if(MYURL[id]) URL.revokeObjectURL(MYURL[id]); delete MYURL[id]; delete BGS[id]; delete HERO[id]; delete DECO[id];
+  if(ls.get("sts.bg","def")===id){ ls.set("sts.bg","lv5"); } applyTheme(); }
 function bgSwatches(){ const cur=ls.get("sts.bg","def"), lt=themeMode()==="light";
   const ORD=["def","lv5","lv6","lv1","lv2","lv3","lv4","eyes","ph0","ph1","ph2","ph3","ph4","ph5","ph6","ph7","ph8","ph9","ph10","ph11","ph12","ph13","ph14"]; /* duc removed the plain gradient themes (2026-12-15) */
-  return ORD.filter(k=>BGS[k]).map(k=>{ const v=BGS[k];
-    return `<button data-bg="${k}" aria-pressed="${k===cur}"><i style="background:${HERO[k][lt?1:0]};--sw-card:${lt?"rgba(0,0,0,.10)":"rgba(255,255,255,.18)"}"></i><span>${v[0]}</span></button>`; }).join(""); }
+  const my=myBgs().map(b=>b.id);
+  return `<button data-add="1"><i class="addi"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></i><span>Thêm ảnh</span></button>`+[ORD[0],...my,...ORD.slice(1)].filter(k=>BGS[k]).map(k=>{ const v=BGS[k];
+    return `<button data-bg="${k}" aria-pressed="${k===cur}"><i style="background:${HERO[k][lt?1:0]};--sw-card:${lt?"rgba(0,0,0,.10)":"rgba(255,255,255,.18)"}">${my.includes(k)?`<b class="bgx" data-del="${k}" aria-label="Xoá nền này">×</b>`:""}</i><span>${esc(v[0])}</span></button>`; }).join(""); }
 function applyTheme(){ const t=ls.get("sts.theme","dark"), r=document.documentElement; if(t==="auto") r.removeAttribute("data-theme"); else r.setAttribute("data-theme",t);
   const v=BGS[ls.get("sts.bg","def")]; BG_VARS.forEach(k=>r.style.removeProperty(k));
   /* the theme only colours the balance card; the rest of the app stays on the neutral default */
@@ -1781,10 +1839,10 @@ function applyTheme(){ const t=ls.get("sts.theme","dark"), r=document.documentEl
   if(v&&v[1]){ const p=v[themeMode()==="light"?2:1]; r.style.setProperty("--hero-acc",p[4]); }
   { const k=BGS[ls.get("sts.bg","def")]?ls.get("sts.bg","def"):"def", lt=themeMode()==="light";
     r.style.setProperty("--hero",HERO[k][lt?1:0]);
-    const darkCard=!lt||k==="eyes"||/^(ph|lv)\d+$/.test(k);
+    const darkCard=!lt||k==="eyes"||/^(ph|lv)\d+$|^my[0-9a-z]+$/.test(k);
     if(darkCard) [["--hero-fg","#fff"],["--hero-mut","rgba(255,255,255,.72)"],["--hero-up","#5CF0A8"],["--hero-down","#FF8A8F"]].forEach(([a,b])=>r.style.setProperty(a,b));
     else r.style.setProperty("--hero-btn","rgba(255,255,255,.6)");
-    const dc=document.getElementById("heroDeco"); if(dc){ dc.innerHTML=decoHTML(k); const v=dc.querySelector("video"); if(v){ if(matchMedia("(prefers-reduced-motion: reduce)").matches) v.removeAttribute("autoplay"); else v.play().catch(()=>{}); } }
+    const dc=document.getElementById("heroDeco"); if(dc){ dc.innerHTML=decoHTML(k); const v=dc.querySelector("video"); if(v){ v.muted=true; v.defaultMuted=true; v.playsInline=true; if(matchMedia("(prefers-reduced-motion: reduce)").matches) v.removeAttribute("autoplay"); else { v.addEventListener("canplay",()=>{ if(v.paused) v.play().catch(()=>{}); }); v.addEventListener("stalled",()=>setTimeout(kickLive,500)); v.play().catch(()=>{}); } } }
     const lux=["royal","emerald","deco","wine","gold"].includes(k); const he=document.getElementById("hero"); if(he) he.classList.toggle("lux",lux);
     r.toggleAttribute("data-mode-light",lt); if(lux) r.style.setProperty("--hero-edge","rgba(233,196,106,.45)"); }
   const m=document.querySelector('meta[name="theme-color"]'); if(m) m.content=getComputedStyle(document.documentElement).getPropertyValue("--bg").trim()||"#151824"; }
@@ -2288,10 +2346,21 @@ function renderStats(c){
 function setStatus(m){ const n=$("statusNote"); n.hidden=!m; n.textContent=m||""; }
 if(!ls.get("sts.eyesOnce",0)){ ls.set("sts.eyesOnce",1); ls.set("sts.bg","eyes"); } /* duc asked to use his photo as the card background (2026-12-13) */
 if(!ls.get("sts.liveOnce",0)){ ls.set("sts.liveOnce",1); const b=ls.get("sts.bg","def"); if(b==="eyes"||/^ph\d+$/.test(b)) ls.set("sts.bg","lv1"); }
-{ const b=ls.get("sts.bg","def"); if(b!=="def"&&!/^(lv|ph)\d+$|^eyes$/.test(b)) ls.set("sts.bg","lv5"); }
+{ const b=ls.get("sts.bg","def"); if(b!=="def"&&!/^(lv|ph)\d+$|^eyes$/.test(b)&&!ls.get("sts.myBgs",[]).some(x=>x.id===b)) ls.set("sts.bg","lv5"); }
 if(!ls.get("sts.lv5Once",0)){ ls.set("sts.lv5Once",1); ls.set("sts.bg","lv5"); } /* duc sent these live photos as backgrounds (2026-12-15) */ /* duc wants real moving live photos (2026-12-14) */
-document.addEventListener("visibilitychange",()=>{ const v=document.querySelector("#heroDeco video"); if(v&&document.visibilityState==="visible"&&!matchMedia("(prefers-reduced-motion: reduce)").matches) v.play().catch(()=>{}); });
-applyTheme(); try{ matchMedia("(prefers-color-scheme: light)").addEventListener("change",()=>{ if(ls.get("sts.theme","dark")==="auto") applyTheme(); }); }catch(e){}
+/* keep the live background moving: iOS pauses it on suspend, in Low Power Mode (until a tap) or after a stall */
+function kickLive(){ const v=document.querySelector("#heroDeco video"); if(!v||document.visibilityState!=="visible"||matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  v.muted=true; v.defaultMuted=true; v.playsInline=true; v.loop=true;
+  if(v.error||v.networkState===3){ const src=v.getAttribute("src"); v.removeAttribute("src"); v.load(); v.src=src; }
+  if(v.paused||v.ended) v.play().catch(()=>{}); }
+["visibilitychange","pageshow","focus"].forEach(e=>addEventListener(e,()=>setTimeout(kickLive,60)));
+["touchstart","pointerdown","scroll"].forEach(e=>addEventListener(e,kickLive,{passive:true,capture:true}));
+setInterval(kickLive,4000);
+myBgs().forEach(regMy);
+if(ls.get("sts.musicOn",false)) musLoad();
+["touchend","click"].forEach(e=>addEventListener(e,musPlay,{passive:true,capture:true}));
+document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible") musPlay(); else musStop(); });
+applyTheme(); loadMyBgs(); try{ matchMedia("(prefers-color-scheme: light)").addEventListener("change",()=>{ if(ls.get("sts.theme","dark")==="auto") applyTheme(); }); }catch(e){}
 S.viewTab=ls.get("sts.vtab","portfolio");
 function purgeExamples(){
   const ex=Object.values(S.txs).filter(t=>t.example); if(!ex.length) return false;
