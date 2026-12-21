@@ -1795,30 +1795,63 @@ function decoHTML(k){ const d=DECO[k]; if(!d) return "";
   return d; }
 function themeMode(){ const t=ls.get("sts.theme","dark"); return t==="auto"?(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):t; }
 /* background music (2026-12-18): duc picks an audio or video file; its sound loops. iOS only starts sound after a tap */
-const MUS={el:null,url:null,cur:null};
+const MUS={els:[],gains:[],urls:[null,null],act:0,cur:null,ctx:null,busy:false};
 function musList(){ const l=ls.get("sts.musList",[]); return Array.isArray(l)?l:[]; }
 function musSub(){ const l=musList(); if(!l.length) return "Chưa có bài nào"; const c=l.find(x=>x.id===ls.get("sts.musCur",""))||l[0]; return `${l.length} bài · ${c.name}`; }
 function musRows(){ const cur=ls.get("sts.musCur",""), on=ls.get("sts.musicOn",false);
   return musList().map((m,i)=>`<div class="srow mrow" data-mplay="${m.id}"><span class="mno">${on&&m.id===cur?"♪":i+1}</span><span class="stx"><b>${esc(m.name)}</b></span><button class="mdel" data-mdel="${m.id}" aria-label="Xoá bài">×</button></div>`).join(""); }
-function musEl(){ if(!MUS.el){ const v=document.createElement("video"); v.setAttribute("playsinline",""); v.setAttribute("webkit-playsinline",""); v.playsInline=true; v.preload="auto";
-  v.style.cssText="position:fixed;left:-10px;top:-10px;width:1px;height:1px;opacity:0;pointer-events:none"; document.body.appendChild(v); MUS.el=v;
-  v.addEventListener("ended",()=>musNext()); v.addEventListener("error",()=>setTimeout(()=>musNext(),300)); } return MUS.el; }
+/* two hidden players that crossfade into each other, so the change to the next song (or a loop) is smooth */
+const FADE=2.2, MVOL=.8;
+function musEls(){ if(!MUS.els.length){ for(let i=0;i<2;i++){ const v=document.createElement("video"); v.setAttribute("playsinline",""); v.setAttribute("webkit-playsinline",""); v.playsInline=true; v.preload="auto";
+    v.style.cssText="position:fixed;left:-10px;top:-10px;width:1px;height:1px;opacity:0;pointer-events:none"; document.body.appendChild(v); MUS.els.push(v);
+    v.addEventListener("timeupdate",()=>musTick(i)); v.addEventListener("ended",()=>{ if(i===MUS.act&&!MUS.busy) musNext(); }); v.addEventListener("error",()=>{ if(i===MUS.act&&!MUS.busy) setTimeout(musNext,300); }); } }
+  return MUS.els; }
+/* iOS ignores element.volume, so fades go through Web Audio gain nodes (created on the first tap) */
+function musCtx(){ if(MUS.ctx||!(window.AudioContext||window.webkitAudioContext)) return MUS.ctx; try{ const C=window.AudioContext||window.webkitAudioContext, ctx=new C();
+    musEls().forEach((v,i)=>{ const src=ctx.createMediaElementSource(v), g=ctx.createGain(); g.gain.value=i===MUS.act?MVOL:0; src.connect(g).connect(ctx.destination); MUS.gains[i]=g; }); MUS.ctx=ctx; }catch(e){} return MUS.ctx; }
+function musGain(i,to,dur){ const g=MUS.gains[i]; if(!g||!MUS.ctx) return; const t=MUS.ctx.currentTime; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value,t); g.gain.linearRampToValueAtTime(to,t+dur); }
+function musEnd(v){ const m=musList().find(x=>x.id===MUS.cur); return (v.duration||0)-(m&&m.cut||0); }
+function musTick(i){ if(i!==MUS.act||MUS.busy) return; const v=MUS.els[i]; if(!v.duration||v.paused) return;
+  const left=musEnd(v)-v.currentTime; if(left<=(MUS.ctx?FADE:0.15)) musNext(); }
+/* TikTok downloads end with a dark logo card + jingle: find where the last frames turn dark and skip that tail */
+function probeOutro(blob){ return new Promise(res=>{ const v=document.createElement("video"), u=URL.createObjectURL(blob); let done=false, t=0;
+  const fin=x=>{ if(done) return; done=true; try{ v.pause(); }catch(e){} v.removeAttribute("src"); v.load(); URL.revokeObjectURL(u); res(x); };
+  const c=document.createElement("canvas"); c.width=32; c.height=56; const g=c.getContext("2d",{willReadFrequently:true});
+  const dark=()=>{ g.drawImage(v,0,0,32,56); const d=g.getImageData(0,0,32,56).data; let sum=0; for(let i=0;i<d.length;i+=4) sum+=d[i]+d[i+1]+d[i+2]; return sum/(d.length/4)/3<40; };
+  v.muted=true; v.playsInline=true; v.preload="auto"; v.src=u;
+  v.addEventListener("loadedmetadata",()=>{ if(!v.videoWidth||!(v.duration>8)) return fin(0); t=v.duration-0.3; v.currentTime=t; });
+  v.addEventListener("seeked",()=>{ let dk; try{ dk=dark(); }catch(e){ return fin(0); }
+    if(!dk){ const cut=v.duration-0.3-t; return fin(cut>0.6?Math.min(cut+0.25,8):0); }
+    t-=0.5; if(v.duration-t>8.5) return fin(0); v.currentTime=t; });
+  v.addEventListener("error",()=>fin(0)); setTimeout(()=>fin(0),15000); v.play().then(()=>v.pause()).catch(()=>{}); }); }
+function musSetCut(id,cut){ const l=musList(), m=l.find(x=>x.id===id); if(m){ m.cut=cut; ls.set("sts.musList",l); } }
 /* iOS Safari can fail to keep a File from <input> in IndexedDB, so store a plain Blob copy */
 async function blobCopy(f){ try{ return new Blob([await f.arrayBuffer()],{type:f.type||""}); }catch(e){ return f; } }
 async function musAdd(f){ if(!/^(audio|video)\//.test(f.type)&&!/\.(mp3|m4a|aac|wav|mp4|mov|m4v)$/i.test(f.name||"")) throw new Error("Chỉ nhận nhạc hoặc video");
   if(f.size>300e6) throw new Error("Tệp quá lớn (tối đa 300 MB)");
-  const id="m"+Date.now().toString(36)+Math.random().toString(36).slice(2,5); await idb.set("mus:"+id,await blobCopy(f));
-  const l=musList(); l.push({id,name:(f.name||"Bài "+(l.length+1)).replace(/\.[^.]+$/,"")}); ls.set("sts.musList",l); if(!ls.get("sts.musCur","")) ls.set("sts.musCur",id); }
+  const id="m"+Date.now().toString(36)+Math.random().toString(36).slice(2,5), blob=await blobCopy(f); await idb.set("mus:"+id,blob);
+  const cut=/^video\//.test(f.type)||/\.(mp4|mov|m4v)$/i.test(f.name||"")?await probeOutro(blob):0;
+  const l=musList(); l.push({id,name:(f.name||"Bài "+(l.length+1)).replace(/\.[^.]+$/,""),cut}); ls.set("sts.musList",l); if(!ls.get("sts.musCur","")) ls.set("sts.musCur",id); }
 function musDel(id){ const wasCur=ls.get("sts.musCur","")===id; ls.set("sts.musList",musList().filter(m=>m.id!==id)); idb.del("mus:"+id).catch(()=>{});
   if(wasCur){ musStop(); musReset(); const l=musList(); ls.set("sts.musCur",l[0]?.id||""); if(l.length&&ls.get("sts.musicOn",false)) musStart(); } if(!musList().length) ls.set("sts.musicOn",false); }
-async function musLoad(id){ id=id||ls.get("sts.musCur","")||musList()[0]?.id; if(!id) return false; if(MUS.url&&MUS.cur===id) return true;
-  let b=null; try{ b=await idb.get("mus:"+id); }catch(e){} if(!b) return false;
-  musReset(); MUS.url=URL.createObjectURL(b); MUS.cur=id; ls.set("sts.musCur",id); const v=musEl(); v.loop=musList().length<2; v.src=MUS.url; v.volume=.7; return true; }
-async function musStart(id){ if(await musLoad(id)) musPlay(); }
-function musNext(){ const l=musList(); if(!l.length) return; const i=l.findIndex(m=>m.id===MUS.cur); musStart(l[(i+1)%l.length].id).then(()=>{ const e=document.getElementById("s_musL"); if(e){ e.innerHTML=musRows(); const v=document.getElementById("s_musV"); if(v) v.textContent=musSub(); } }); }
-function musPlay(){ if(!ls.get("sts.musicOn",false)||!MUS.url||document.visibilityState!=="visible") return; const v=musEl(); v.loop=musList().length<2; if(v.paused) v.play().catch(()=>{}); }
-function musStop(){ if(MUS.el) MUS.el.pause(); }
-function musReset(){ if(MUS.url){ URL.revokeObjectURL(MUS.url); MUS.url=null; MUS.cur=null; } }
+async function musBlobUrl(id){ let b=null; try{ b=await idb.get("mus:"+id); }catch(e){} if(!b) return null;
+  const m=musList().find(x=>x.id===id); if(m&&m.cut===undefined){ musSetCut(id,0); probeOutro(b).then(c=>musSetCut(id,c)); } return URL.createObjectURL(b); }
+/* switch to song id: the new one fades in on the idle player while the current one fades out */
+async function musTo(id){ id=id||ls.get("sts.musCur","")||musList()[0]?.id; if(!id||MUS.busy) return false; MUS.busy=true;
+  try{ const els=musEls(), nx=MUS.cur?1-MUS.act:MUS.act, old=MUS.act, v=els[nx], u=await musBlobUrl(id); if(!u) return false;
+    if(MUS.urls[nx]) URL.revokeObjectURL(MUS.urls[nx]); MUS.urls[nx]=u; v.src=u; v.currentTime=0;
+    const wasOn=MUS.cur&&!els[old].paused; MUS.cur=id; MUS.act=nx; ls.set("sts.musCur",id); musUI();
+    if(!ls.get("sts.musicOn",false)||document.visibilityState!=="visible") return true;
+    musGain(nx,0,0); v.play().catch(()=>{}); musGain(nx,MVOL,wasOn?FADE:0.6);
+    if(nx!==old){ if(wasOn&&MUS.ctx){ musGain(old,0,FADE); setTimeout(()=>{ if(MUS.act!==old) els[old].pause(); },FADE*1000+150); } else els[old].pause(); }
+    return true; } finally { setTimeout(()=>{ MUS.busy=false; },MUS.ctx?FADE*1000:200); } }
+function musUI(){ const e=document.getElementById("s_musL"); if(e){ e.innerHTML=musRows(); const v=document.getElementById("s_musV"); if(v) v.textContent=musSub(); } }
+async function musStart(id){ musCtx(); if(id&&id!==MUS.cur) return musTo(id); if(!MUS.cur) return musTo(id); musPlay(); }
+function musNext(){ const l=musList(); if(!l.length) return; const i=l.findIndex(m=>m.id===MUS.cur); musTo(l[(i+1)%l.length].id); }
+function musPlay(){ if(!ls.get("sts.musicOn",false)||document.visibilityState!=="visible") return; musCtx(); if(MUS.ctx&&MUS.ctx.state!=="running") MUS.ctx.resume().catch(()=>{});
+  if(!MUS.cur){ if(musList().length) musTo(); return; } const v=musEls()[MUS.act]; if(v.paused&&v.src){ musGain(MUS.act,MVOL,.4); v.play().catch(()=>{}); } }
+function musStop(){ MUS.els.forEach(v=>v.pause()); }
+function musReset(){ musStop(); MUS.urls.forEach((u,i)=>{ if(u) URL.revokeObjectURL(u); MUS.urls[i]=null; }); MUS.els.forEach(v=>v.removeAttribute("src")); MUS.cur=null; }
 /* duc's own backgrounds (2026-12-18): photos or videos picked in Cài đặt, blobs kept in IndexedDB "bg:<id>" */
 const MYURL={}, MY_OV="linear-gradient(90deg,rgba(0,0,0,.62) 0%,rgba(0,0,0,.38) 55%,rgba(0,0,0,.22) 100%),linear-gradient(0deg,rgba(0,0,0,.42),transparent 60%)";
 function myBgs(){ const l=ls.get("sts.myBgs",[]); return Array.isArray(l)?l:[]; }
