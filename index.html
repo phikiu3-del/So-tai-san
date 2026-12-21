@@ -456,6 +456,9 @@ html::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;ba
 .bgs button:active i{transform:scale(.94)}
 .bgs button[aria-pressed="true"]{color:var(--fg);font-weight:600}
 .bgs button{justify-content:flex-start}.bgs span{line-height:1.2;min-height:15px;font-size:11.5px;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.mrow{gap:12px}.mrow .mno{width:28px;text-align:center;color:var(--ios-gray);font-weight:600;font-variant-numeric:tabular-nums}
+.mrow .stx b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;font-weight:500}
+.mrow .mdel{margin-left:auto;width:30px;height:30px;border-radius:50%;background:var(--raised);color:var(--ios-gray);font-size:18px;line-height:28px;flex:none}
 .bgs i.addi{display:grid;place-items:center;background:var(--raised);box-shadow:inset 0 0 0 1.5px var(--ios-edge)}
 .bgs i.addi::before,.bgs i.addi::after{display:none}
 .bgs i.addi svg{width:26px;height:26px;stroke:var(--ios-blue);stroke-width:2.4;fill:none;stroke-linecap:round}
@@ -1553,8 +1556,9 @@ function settingsSheet(){
       <div class="srow stack"><div class="srh">${I("#BF5AF2",'<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.8 1.7-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.7 1.7-1.7H16a5 5 0 0 0 5-5c0-4-4-7.2-9-7.2z"/><circle cx="7.5" cy="11.5" r="1.2"/><circle cx="10.5" cy="7.5" r="1.2"/><circle cx="15" cy="7.5" r="1.2"/>')}<b>Nền chủ đề</b></div>
         <div class="bgs" id="s_bg">${bgSwatches()}</div><input type="file" id="s_bgf" accept="image/*,video/*" hidden></div>
       <div class="srow">${I("#E9C46A",'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>')}<span class="stx"><b>Mục tiêu tài sản</b><span>Đô la Mỹ, để 0 là ẩn</span></span><input class="sgoal" id="s_goal" type="text" inputmode="numeric" value="${Number(ls.get("sts.goal",100000)).toLocaleString("en-US")}" aria-label="Mục tiêu tài sản (USD)"></div>
-      <label class="srow" for="s_mus">${I("#FF2D55",'<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>')}<span class="stx"><b>Nhạc nền</b><span id="s_musV">${esc(ls.get("sts.musicName","")||"Chưa chọn bài")}</span></span><input type="checkbox" class="sw" id="s_mus" ${ls.get("sts.musicOn",false)?"checked":""}></label>
-      <button class="srow" id="s_musPick">${I("#FF9500",'<path d="M12 16V4M7 9l5-5 5 5"/><path d="M5 20h14"/>')}<span class="stx"><b>Chọn nhạc hoặc video</b><span>App phát tiếng của tệp, lặp lại</span></span>${CHEV}</button><input type="file" id="s_musf" accept="audio/*,video/*" hidden>
+      <label class="srow" for="s_mus">${I("#FF2D55",'<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>')}<span class="stx"><b>Nhạc nền</b><span id="s_musV">${musSub()}</span></span><input type="checkbox" class="sw" id="s_mus" ${ls.get("sts.musicOn",false)?"checked":""}></label>
+      <div id="s_musL">${musRows()}</div>
+      <button class="srow" id="s_musPick">${I("#FF9500",'<path d="M12 5v14M5 12h14"/>')}<span class="stx"><b>Thêm bài</b><span>Chọn nhạc hoặc video, có thể chọn nhiều tệp</span></span>${CHEV}</button><input type="file" id="s_musf" accept="audio/*,video/*" multiple hidden>
     </div>
 
     <div class="shd">Dùng như app</div>
@@ -1576,12 +1580,15 @@ function settingsSheet(){
   q("s_theme").onclick=e=>{ const b=e.target.closest("[data-t]"); if(!b) return; ls.set("sts.theme",b.dataset.t); applyTheme(); pg.querySelectorAll("#s_theme button").forEach(x=>x.setAttribute("aria-pressed",x===b)); q("s_bg").innerHTML=bgSwatches(); };
   q("s_goal").oninput=e=>{ const n=Math.max(0,Number(e.target.value.replace(/[^\d]/g,""))||0); ls.set("sts.goal",n); render(); };
   q("s_goal").onblur=e=>{ e.target.value=Number(ls.get("sts.goal",100000)).toLocaleString("en-US"); };
-  q("s_mus").onchange=e=>{ ls.set("sts.musicOn",e.target.checked); if(e.target.checked){ if(!ls.get("sts.musicName","")){ e.target.checked=false; ls.set("sts.musicOn",false); q("s_musf").click(); return; } musLoad().then(musPlay); } else musStop(); };
+  const musRefresh=()=>{ q("s_musL").innerHTML=musRows(); q("s_musV").textContent=musSub(); q("s_mus").checked=!!ls.get("sts.musicOn",false); };
+  q("s_mus").onchange=e=>{ if(e.target.checked&&!musList().length){ e.target.checked=false; q("s_musf").click(); return; }
+    ls.set("sts.musicOn",e.target.checked); if(e.target.checked) musStart(); else musStop(); };
   q("s_musPick").onclick=()=>q("s_musf").click();
-  q("s_musf").onchange=async e=>{ const f=e.target.files&&e.target.files[0]; e.target.value=""; if(!f) return;
-    if(f.size>150e6){ toast("Tệp quá lớn (tối đa 150 MB)"); return; }
-    try{ await idb.set("music",f); musReset(); ls.set("sts.musicName",(f.name||"Nhạc của anh").replace(/\.[^.]+$/,"")); ls.set("sts.musicOn",true);
-      q("s_musV").textContent=ls.get("sts.musicName",""); q("s_mus").checked=true; await musLoad(); musPlay(); toast("Đã đặt nhạc nền"); }catch(err){ toast("Không lưu được tệp này"); } };
+  q("s_musf").onchange=async e=>{ const fs=[...(e.target.files||[])]; e.target.value=""; if(!fs.length) return; toast("Đang thêm nhạc…"); let ok=0, bad="";
+    for(const f of fs){ try{ await musAdd(f); ok++; }catch(err){ bad=err&&err.message||"Không lưu được tệp này"; } }
+    if(ok){ ls.set("sts.musicOn",true); musStart(); } musRefresh(); toast(ok?`Đã thêm ${ok} bài`+(bad?" · "+bad:""):bad); };
+  q("s_musL").onclick=e=>{ const d=e.target.closest("[data-mdel]"); if(d){ musDel(d.dataset.mdel); musRefresh(); return; }
+    const r=e.target.closest("[data-mplay]"); if(r){ ls.set("sts.musicOn",true); musStart(r.dataset.mplay); musRefresh(); } };
   q("s_bgf").onchange=async e=>{ const f=e.target.files&&e.target.files[0]; e.target.value=""; if(!f) return; toast("Đang thêm nền…");
     try{ await addMyBg(f); q("s_bg").innerHTML=bgSwatches(); toast("Đã thêm nền mới"); }catch(err){ toast(err&&err.message||"Không thêm được tệp này"); } };
   q("s_bg").onclick=e=>{ if(e.target.closest("[data-add]")){ q("s_bgf").click(); return; }
@@ -1788,14 +1795,30 @@ function decoHTML(k){ const d=DECO[k]; if(!d) return "";
   return d; }
 function themeMode(){ const t=ls.get("sts.theme","dark"); return t==="auto"?(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):t; }
 /* background music (2026-12-18): duc picks an audio or video file; its sound loops. iOS only starts sound after a tap */
-const MUS={el:null,url:null};
-function musEl(){ if(!MUS.el){ const v=document.createElement("video"); v.setAttribute("playsinline",""); v.setAttribute("webkit-playsinline",""); v.playsInline=true; v.loop=true; v.preload="auto";
-  v.style.cssText="position:fixed;left:-10px;top:-10px;width:1px;height:1px;opacity:0;pointer-events:none"; document.body.appendChild(v); MUS.el=v; } return MUS.el; }
-async function musLoad(){ if(MUS.url) return true; let b=null; try{ b=await idb.get("music"); }catch(e){} if(!b) return false;
-  MUS.url=URL.createObjectURL(b); const v=musEl(); v.src=MUS.url; v.volume=.7; return true; }
-function musPlay(){ if(!ls.get("sts.musicOn",false)||!MUS.url||document.visibilityState!=="visible") return; const v=musEl(); if(v.paused) v.play().catch(()=>{}); }
+const MUS={el:null,url:null,cur:null};
+function musList(){ const l=ls.get("sts.musList",[]); return Array.isArray(l)?l:[]; }
+function musSub(){ const l=musList(); if(!l.length) return "Chưa có bài nào"; const c=l.find(x=>x.id===ls.get("sts.musCur",""))||l[0]; return `${l.length} bài · ${c.name}`; }
+function musRows(){ const cur=ls.get("sts.musCur",""), on=ls.get("sts.musicOn",false);
+  return musList().map((m,i)=>`<div class="srow mrow" data-mplay="${m.id}"><span class="mno">${on&&m.id===cur?"♪":i+1}</span><span class="stx"><b>${esc(m.name)}</b></span><button class="mdel" data-mdel="${m.id}" aria-label="Xoá bài">×</button></div>`).join(""); }
+function musEl(){ if(!MUS.el){ const v=document.createElement("video"); v.setAttribute("playsinline",""); v.setAttribute("webkit-playsinline",""); v.playsInline=true; v.preload="auto";
+  v.style.cssText="position:fixed;left:-10px;top:-10px;width:1px;height:1px;opacity:0;pointer-events:none"; document.body.appendChild(v); MUS.el=v;
+  v.addEventListener("ended",()=>musNext()); v.addEventListener("error",()=>setTimeout(()=>musNext(),300)); } return MUS.el; }
+/* iOS Safari can fail to keep a File from <input> in IndexedDB, so store a plain Blob copy */
+async function blobCopy(f){ try{ return new Blob([await f.arrayBuffer()],{type:f.type||""}); }catch(e){ return f; } }
+async function musAdd(f){ if(!/^(audio|video)\//.test(f.type)&&!/\.(mp3|m4a|aac|wav|mp4|mov|m4v)$/i.test(f.name||"")) throw new Error("Chỉ nhận nhạc hoặc video");
+  if(f.size>300e6) throw new Error("Tệp quá lớn (tối đa 300 MB)");
+  const id="m"+Date.now().toString(36)+Math.random().toString(36).slice(2,5); await idb.set("mus:"+id,await blobCopy(f));
+  const l=musList(); l.push({id,name:(f.name||"Bài "+(l.length+1)).replace(/\.[^.]+$/,"")}); ls.set("sts.musList",l); if(!ls.get("sts.musCur","")) ls.set("sts.musCur",id); }
+function musDel(id){ const wasCur=ls.get("sts.musCur","")===id; ls.set("sts.musList",musList().filter(m=>m.id!==id)); idb.del("mus:"+id).catch(()=>{});
+  if(wasCur){ musStop(); musReset(); const l=musList(); ls.set("sts.musCur",l[0]?.id||""); if(l.length&&ls.get("sts.musicOn",false)) musStart(); } if(!musList().length) ls.set("sts.musicOn",false); }
+async function musLoad(id){ id=id||ls.get("sts.musCur","")||musList()[0]?.id; if(!id) return false; if(MUS.url&&MUS.cur===id) return true;
+  let b=null; try{ b=await idb.get("mus:"+id); }catch(e){} if(!b) return false;
+  musReset(); MUS.url=URL.createObjectURL(b); MUS.cur=id; ls.set("sts.musCur",id); const v=musEl(); v.loop=musList().length<2; v.src=MUS.url; v.volume=.7; return true; }
+async function musStart(id){ if(await musLoad(id)) musPlay(); }
+function musNext(){ const l=musList(); if(!l.length) return; const i=l.findIndex(m=>m.id===MUS.cur); musStart(l[(i+1)%l.length].id).then(()=>{ const e=document.getElementById("s_musL"); if(e){ e.innerHTML=musRows(); const v=document.getElementById("s_musV"); if(v) v.textContent=musSub(); } }); }
+function musPlay(){ if(!ls.get("sts.musicOn",false)||!MUS.url||document.visibilityState!=="visible") return; const v=musEl(); v.loop=musList().length<2; if(v.paused) v.play().catch(()=>{}); }
 function musStop(){ if(MUS.el) MUS.el.pause(); }
-function musReset(){ if(MUS.url){ URL.revokeObjectURL(MUS.url); MUS.url=null; } }
+function musReset(){ if(MUS.url){ URL.revokeObjectURL(MUS.url); MUS.url=null; MUS.cur=null; } }
 /* duc's own backgrounds (2026-12-18): photos or videos picked in Cài đặt, blobs kept in IndexedDB "bg:<id>" */
 const MYURL={}, MY_OV="linear-gradient(90deg,rgba(0,0,0,.62) 0%,rgba(0,0,0,.38) 55%,rgba(0,0,0,.22) 100%),linear-gradient(0deg,rgba(0,0,0,.42),transparent 60%)";
 function myBgs(){ const l=ls.get("sts.myBgs",[]); return Array.isArray(l)?l:[]; }
@@ -1818,8 +1841,8 @@ function imgShrink(f){ return new Promise((res,rej)=>{ const im=new Image(), u=U
   im.onerror=()=>{ URL.revokeObjectURL(u); rej(new Error("Không đọc được ảnh này")); }; im.src=u; }); }
 async function addMyBg(f){ const isV=/^video\//.test(f.type)||/\.(mov|mp4|m4v|webm)$/i.test(f.name||"");
   if(!isV&&!/^image\//.test(f.type)) throw new Error("Chỉ nhận ảnh hoặc video");
-  if(isV&&f.size>80e6) throw new Error("Video quá dài, chọn đoạn ngắn hơn (dưới 80 MB)");
-  let blob=f, thumb=""; if(isV) thumb=await vidThumb(f); else { const r=await imgShrink(f); blob=r.blob; thumb=r.thumb; }
+  if(isV&&f.size>300e6) throw new Error("Video quá lớn (tối đa 300 MB)");
+  let blob=f, thumb=""; if(isV){ thumb=await vidThumb(f); blob=await blobCopy(f); } else { const r=await imgShrink(f); blob=r.blob; thumb=r.thumb; }
   const id="my"+Date.now().toString(36); await idb.set("bg:"+id,blob);
   const l=myBgs(); let n=1; while(l.some(b=>b.name==="Của anh "+n)) n++;
   const b={id,type:isV?"video":"image",name:"Của anh "+n,thumb}; l.unshift(b); ls.set("sts.myBgs",l);
@@ -2357,8 +2380,9 @@ function kickLive(){ const v=document.querySelector("#heroDeco video"); if(!v||d
 ["touchstart","pointerdown","scroll"].forEach(e=>addEventListener(e,kickLive,{passive:true,capture:true}));
 setInterval(kickLive,4000);
 myBgs().forEach(regMy);
-if(ls.get("sts.musicOn",false)) musLoad();
-["touchend","click"].forEach(e=>addEventListener(e,musPlay,{passive:true,capture:true}));
+(async()=>{ try{ const old=await idb.get("music"); if(old&&!musList().length){ const id="m0"; await idb.set("mus:"+id,old); ls.set("sts.musList",[{id,name:ls.get("sts.musicName","")||"Nhạc của anh"}]); ls.set("sts.musCur",id); } if(old) idb.del("music").catch(()=>{}); }catch(e){}
+  if(ls.get("sts.musicOn",false)) musStart(); })(); /* iOS lets sound start only after the first tap; musPlay below runs on it */
+["touchend","click","keydown"].forEach(e=>addEventListener(e,musPlay,{passive:true,capture:true}));
 document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible") musPlay(); else musStop(); });
 applyTheme(); loadMyBgs(); try{ matchMedia("(prefers-color-scheme: light)").addEventListener("change",()=>{ if(ls.get("sts.theme","dark")==="auto") applyTheme(); }); }catch(e){}
 S.viewTab=ls.get("sts.vtab","portfolio");
