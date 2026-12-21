@@ -1,7 +1,9 @@
 name: prices
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    # GitHub only starts scheduled runs every few hours on this repo, so each run loops for ~5h45m
+    # and refreshes every 5 minutes (15 when both VN and US markets are closed). The next scheduled run waits in the queue.
+    - cron: "*/30 * * * *"
   workflow_dispatch:
   push:
     branches: [main]
@@ -14,7 +16,7 @@ concurrency:
 jobs:
   fetch:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -22,17 +24,29 @@ jobs:
           node-version: 20
       - name: Previous data (keeps the daily history files between full rebuilds)
         run: git clone -q --depth 1 -b data "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" out || mkdir -p out
-      - run: node scripts/prices.mjs
+      - name: Refresh loop
         env:
           OUT: out
-          HIST: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
-      - name: Publish to data branch
+          FIRST_HIST: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
+          LOOP_MIN: ${{ github.event_name == 'push' && '1' || '340' }}
         run: |
-          cd out
-          [ -d .git ] || git init -q -b data
-          git config user.name "price-bot"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -q --orphan snap
-          git add -A
-          git commit -qm "prices $(date -u +%FT%TZ)"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" snap:data
+          start=$(date +%s); i=0
+          while :; do
+            i=$((i+1)); t0=$(date +%s)
+            HIST=$([ $i = 1 ] && echo "$FIRST_HIST" || echo 0) node scripts/prices.mjs && (
+              cd out
+              [ -d .git ] || git init -q -b data
+              git config user.name "price-bot"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git checkout -q --orphan "snap$i"
+              git add -A
+              git commit -qm "prices $(date -u +%FT%TZ)"
+              git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "snap$i:data"
+            ) || echo "run $i failed"
+            echo "run $i took $(( $(date +%s) - t0 ))s"
+            [ $(( $(date +%s) - start )) -ge $(( LOOP_MIN * 60 )) ] && break
+            # VN 02:00-08:00 UTC, US 13:30-21:00 UTC (plus pre/post), Mon-Fri
+            h=$(date -u +%H); dow=$(date -u +%u)
+            if [ "$dow" -le 5 ] && { [ "$h" -ge 1 ] && [ "$h" -lt 9 ] || [ "$h" -ge 13 ] && [ "$h" -lt 22 ]; }; then gap=300; else gap=900; fi
+            sleep $(( gap - ( $(date +%s) - t0 ) > 30 ? gap - ( $(date +%s) - t0 ) : 30 ))
+          done
