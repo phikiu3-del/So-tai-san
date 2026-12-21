@@ -1795,30 +1795,63 @@ function decoHTML(k){ const d=DECO[k]; if(!d) return "";
   return d; }
 function themeMode(){ const t=ls.get("sts.theme","dark"); return t==="auto"?(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):t; }
 /* background music (2026-12-18): duc picks an audio or video file; its sound loops. iOS only starts sound after a tap */
-const MUS={el:null,url:null,cur:null};
+const MUS={els:[],gains:[],urls:[null,null],act:0,cur:null,ctx:null,busy:false};
 function musList(){ const l=ls.get("sts.musList",[]); return Array.isArray(l)?l:[]; }
 function musSub(){ const l=musList(); if(!l.length) return "Chưa có bài nào"; const c=l.find(x=>x.id===ls.get("sts.musCur",""))||l[0]; return `${l.length} bài · ${c.name}`; }
 function musRows(){ const cur=ls.get("sts.musCur",""), on=ls.get("sts.musicOn",false);
   return musList().map((m,i)=>`<div class="srow mrow" data-mplay="${m.id}"><span class="mno">${on&&m.id===cur?"♪":i+1}</span><span class="stx"><b>${esc(m.name)}</b></span><button class="mdel" data-mdel="${m.id}" aria-label="Xoá bài">×</button></div>`).join(""); }
-function musEl(){ if(!MUS.el){ const v=document.createElement("video"); v.setAttribute("playsinline",""); v.setAttribute("webkit-playsinline",""); v.playsInline=true; v.preload="auto";
-  v.style.cssText="position:fixed;left:-10px;top:-10px;width:1px;height:1px;opacity:0;pointer-events:none"; document.body.appendChild(v); MUS.el=v;
-  v.addEventListener("ended",()=>musNext()); v.addEventListener("error",()=>setTimeout(()=>musNext(),300)); } return MUS.el; }
+/* two hidden players that crossfade into each other, so the change to the next song (or a loop) is smooth */
+const FADE=2.2, MVOL=.8;
+function musEls(){ if(!MUS.els.length){ for(let i=0;i<2;i++){ const v=document.createElement("video"); v.setAttribute("playsinline",""); v.setAttribute("webkit-playsinline",""); v.playsInline=true; v.preload="auto";
+    v.style.cssText="position:fixed;left:-10px;top:-10px;width:1px;height:1px;opacity:0;pointer-events:none"; document.body.appendChild(v); MUS.els.push(v);
+    v.addEventListener("timeupdate",()=>musTick(i)); v.addEventListener("ended",()=>{ if(i===MUS.act&&!MUS.busy) musNext(); }); v.addEventListener("error",()=>{ if(i===MUS.act&&!MUS.busy) setTimeout(musNext,300); }); } }
+  return MUS.els; }
+/* iOS ignores element.volume, so fades go through Web Audio gain nodes (created on the first tap) */
+function musCtx(){ if(MUS.ctx||!(window.AudioContext||window.webkitAudioContext)) return MUS.ctx; try{ const C=window.AudioContext||window.webkitAudioContext, ctx=new C();
+    musEls().forEach((v,i)=>{ const src=ctx.createMediaElementSource(v), g=ctx.createGain(); g.gain.value=i===MUS.act?MVOL:0; src.connect(g).connect(ctx.destination); MUS.gains[i]=g; }); MUS.ctx=ctx; }catch(e){} return MUS.ctx; }
+function musGain(i,to,dur){ const g=MUS.gains[i]; if(!g||!MUS.ctx) return; const t=MUS.ctx.currentTime; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value,t); g.gain.linearRampToValueAtTime(to,t+dur); }
+function musEnd(v){ const m=musList().find(x=>x.id===MUS.cur); return (v.duration||0)-(m&&m.cut||0); }
+function musTick(i){ if(i!==MUS.act||MUS.busy) return; const v=MUS.els[i]; if(!v.duration||v.paused) return;
+  const left=musEnd(v)-v.currentTime; if(left<=(MUS.ctx?FADE:0.15)) musNext(); }
+/* TikTok downloads end with a dark logo card + jingle: find where the last frames turn dark and skip that tail */
+function probeOutro(blob){ return new Promise(res=>{ const v=document.createElement("video"), u=URL.createObjectURL(blob); let done=false, t=0;
+  const fin=x=>{ if(done) return; done=true; try{ v.pause(); }catch(e){} v.removeAttribute("src"); v.load(); URL.revokeObjectURL(u); res(x); };
+  const c=document.createElement("canvas"); c.width=32; c.height=56; const g=c.getContext("2d",{willReadFrequently:true});
+  const dark=()=>{ g.drawImage(v,0,0,32,56); const d=g.getImageData(0,0,32,56).data; let sum=0; for(let i=0;i<d.length;i+=4) sum+=d[i]+d[i+1]+d[i+2]; return sum/(d.length/4)/3<40; };
+  v.muted=true; v.playsInline=true; v.preload="auto"; v.src=u;
+  v.addEventListener("loadedmetadata",()=>{ if(!v.videoWidth||!(v.duration>8)) return fin(0); t=v.duration-0.3; v.currentTime=t; });
+  v.addEventListener("seeked",()=>{ let dk; try{ dk=dark(); }catch(e){ return fin(0); }
+    if(!dk){ const cut=v.duration-0.3-t; return fin(cut>0.6?Math.min(cut+0.25,8):0); }
+    t-=0.5; if(v.duration-t>8.5) return fin(0); v.currentTime=t; });
+  v.addEventListener("error",()=>fin(0)); setTimeout(()=>fin(0),15000); v.play().then(()=>v.pause()).catch(()=>{}); }); }
+function musSetCut(id,cut){ const l=musList(), m=l.find(x=>x.id===id); if(m){ m.cut=cut; ls.set("sts.musList",l); } }
 /* iOS Safari can fail to keep a File from <input> in IndexedDB, so store a plain Blob copy */
 async function blobCopy(f){ try{ return new Blob([await f.arrayBuffer()],{type:f.type||""}); }catch(e){ return f; } }
 async function musAdd(f){ if(!/^(audio|video)\//.test(f.type)&&!/\.(mp3|m4a|aac|wav|mp4|mov|m4v)$/i.test(f.name||"")) throw new Error("Chỉ nhận nhạc hoặc video");
   if(f.size>300e6) throw new Error("Tệp quá lớn (tối đa 300 MB)");
-  const id="m"+Date.now().toString(36)+Math.random().toString(36).slice(2,5); await idb.set("mus:"+id,await blobCopy(f));
-  const l=musList(); l.push({id,name:(f.name||"Bài "+(l.length+1)).replace(/\.[^.]+$/,"")}); ls.set("sts.musList",l); if(!ls.get("sts.musCur","")) ls.set("sts.musCur",id); }
+  const id="m"+Date.now().toString(36)+Math.random().toString(36).slice(2,5), blob=await blobCopy(f); await idb.set("mus:"+id,blob);
+  const cut=/^video\//.test(f.type)||/\.(mp4|mov|m4v)$/i.test(f.name||"")?await probeOutro(blob):0;
+  const l=musList(); l.push({id,name:(f.name||"Bài "+(l.length+1)).replace(/\.[^.]+$/,""),cut}); ls.set("sts.musList",l); if(!ls.get("sts.musCur","")) ls.set("sts.musCur",id); }
 function musDel(id){ const wasCur=ls.get("sts.musCur","")===id; ls.set("sts.musList",musList().filter(m=>m.id!==id)); idb.del("mus:"+id).catch(()=>{});
   if(wasCur){ musStop(); musReset(); const l=musList(); ls.set("sts.musCur",l[0]?.id||""); if(l.length&&ls.get("sts.musicOn",false)) musStart(); } if(!musList().length) ls.set("sts.musicOn",false); }
-async function musLoad(id){ id=id||ls.get("sts.musCur","")||musList()[0]?.id; if(!id) return false; if(MUS.url&&MUS.cur===id) return true;
-  let b=null; try{ b=await idb.get("mus:"+id); }catch(e){} if(!b) return false;
-  musReset(); MUS.url=URL.createObjectURL(b); MUS.cur=id; ls.set("sts.musCur",id); const v=musEl(); v.loop=musList().length<2; v.src=MUS.url; v.volume=.7; return true; }
-async function musStart(id){ if(await musLoad(id)) musPlay(); }
-function musNext(){ const l=musList(); if(!l.length) return; const i=l.findIndex(m=>m.id===MUS.cur); musStart(l[(i+1)%l.length].id).then(()=>{ const e=document.getElementById("s_musL"); if(e){ e.innerHTML=musRows(); const v=document.getElementById("s_musV"); if(v) v.textContent=musSub(); } }); }
-function musPlay(){ if(!ls.get("sts.musicOn",false)||!MUS.url||document.visibilityState!=="visible") return; const v=musEl(); v.loop=musList().length<2; if(v.paused) v.play().catch(()=>{}); }
-function musStop(){ if(MUS.el) MUS.el.pause(); }
-function musReset(){ if(MUS.url){ URL.revokeObjectURL(MUS.url); MUS.url=null; MUS.cur=null; } }
+async function musBlobUrl(id){ let b=null; try{ b=await idb.get("mus:"+id); }catch(e){} if(!b) return null;
+  const m=musList().find(x=>x.id===id); if(m&&m.cut===undefined){ musSetCut(id,0); probeOutro(b).then(c=>musSetCut(id,c)); } return URL.createObjectURL(b); }
+/* switch to song id: the new one fades in on the idle player while the current one fades out */
+async function musTo(id){ id=id||ls.get("sts.musCur","")||musList()[0]?.id; if(!id||MUS.busy) return false; MUS.busy=true;
+  try{ const els=musEls(), nx=MUS.cur?1-MUS.act:MUS.act, old=MUS.act, v=els[nx], u=await musBlobUrl(id); if(!u) return false;
+    if(MUS.urls[nx]) URL.revokeObjectURL(MUS.urls[nx]); MUS.urls[nx]=u; v.src=u; v.currentTime=0;
+    const wasOn=MUS.cur&&!els[old].paused; MUS.cur=id; MUS.act=nx; ls.set("sts.musCur",id); musUI();
+    if(!ls.get("sts.musicOn",false)||document.visibilityState!=="visible") return true;
+    musGain(nx,0,0); v.play().catch(()=>{}); musGain(nx,MVOL,wasOn?FADE:0.6);
+    if(nx!==old){ if(wasOn&&MUS.ctx){ musGain(old,0,FADE); setTimeout(()=>{ if(MUS.act!==old) els[old].pause(); },FADE*1000+150); } else els[old].pause(); }
+    return true; } finally { setTimeout(()=>{ MUS.busy=false; },MUS.ctx?FADE*1000:200); } }
+function musUI(){ const e=document.getElementById("s_musL"); if(e){ e.innerHTML=musRows(); const v=document.getElementById("s_musV"); if(v) v.textContent=musSub(); } }
+async function musStart(id){ musCtx(); if(id&&id!==MUS.cur) return musTo(id); if(!MUS.cur) return musTo(id); musPlay(); }
+function musNext(){ const l=musList(); if(!l.length) return; const i=l.findIndex(m=>m.id===MUS.cur); musTo(l[(i+1)%l.length].id); }
+function musPlay(){ if(!ls.get("sts.musicOn",false)||document.visibilityState!=="visible") return; musCtx(); if(MUS.ctx&&MUS.ctx.state!=="running") MUS.ctx.resume().catch(()=>{});
+  if(!MUS.cur){ if(musList().length) musTo(); return; } const v=musEls()[MUS.act]; if(v.paused&&v.src){ musGain(MUS.act,MVOL,.4); v.play().catch(()=>{}); } }
+function musStop(){ MUS.els.forEach(v=>v.pause()); }
+function musReset(){ musStop(); MUS.urls.forEach((u,i)=>{ if(u) URL.revokeObjectURL(u); MUS.urls[i]=null; }); MUS.els.forEach(v=>v.removeAttribute("src")); MUS.cur=null; }
 /* duc's own backgrounds (2026-12-18): photos or videos picked in Cài đặt, blobs kept in IndexedDB "bg:<id>" */
 const MYURL={}, MY_OV="linear-gradient(90deg,rgba(0,0,0,.62) 0%,rgba(0,0,0,.38) 55%,rgba(0,0,0,.22) 100%),linear-gradient(0deg,rgba(0,0,0,.42),transparent 60%)";
 function myBgs(){ const l=ls.get("sts.myBgs",[]); return Array.isArray(l)?l:[]; }
@@ -2274,6 +2307,17 @@ function donut(items,total,center){ const R=70,C=2*Math.PI*R; let off=0,s="";
   return `<svg viewBox="0 0 180 180" class="stDonut">${s}<text x="90" y="84" text-anchor="middle" font-size="11" fill="var(--muted)">${esc(center[0])}</text><text x="90" y="104" text-anchor="middle" font-size="16" font-weight="700" fill="var(--fg)" class="mask">${esc(center[1])}</text></svg>`; }
 function kpi(k,v,cls="",sub="",mask=true){ return `<div class="stK"><div class="k">${k}</div><div class="v ${cls} ${mask?"mask":""}">${v}</div>${sub?`<div class="s">${sub}</div>`:""}</div>`; }
 function card(title,body,note){ return `<section class="stCard"><div class="stT">${title}</div>${body}${note?`<div class="stN">${note}</div>`:""}</section>`; }
+/* benchmarks for "So với thị trường": daily closes of VN-Index, S&P 500 (relay data branch) and BTC (Binance/CoinGecko) */
+const BENCH=[{k:"vn",n:"VN-Index",col:"#E2B33A"},{k:"sp",n:"S&P 500",col:"#64D2FF"},{k:"btc",n:"Bitcoin",col:"#F7931A"}]; const BM={at:0,busy:false};
+async function loadBench(){ if(BM.busy||Date.now()-BM.at<6*36e5||Date.now()-(BM.try||0)<2*60e3) return; BM.busy=true; BM.try=Date.now();
+  try{ const [vn,sp,btc]=await Promise.all([relayFile("h/vn/VNINDEX.json",6*36e5).catch(()=>null),relayFile("h/us/_GSPC.json",6*36e5).catch(()=>null),
+      binanceKlines("BTC","1d",1000).catch(()=>null).then(p=>p||cgChart("BTC",0).catch(()=>null))]);
+    BM.vn=vn&&toPts(vn.d); BM.sp=sp&&toPts(sp.d); BM.btc=btc; BM.at=(BM.vn?.length||BM.sp?.length||BM.btc?.length)?Date.now():0;
+  }catch(e){} BM.busy=false; if(S.viewTab==="stats") try{ renderStats(); }catch(e){} }
+function benchAlign(pts,d){ if(!pts||pts.length<2||!d.length) return null; let j=0; const out=[];
+  for(const p of d){ while(j+1<pts.length&&pts[j+1].t<=p.t+864e5/2) j++; if(pts[j].t>p.t+864e5/2) continue; out.push({t:p.t,v:pts[j].v}); }
+  return out.length>1?out:null; }
+function quant(a,q){ if(!a.length) return 0; const s=a.slice().sort((x,y)=>x-y), i=(s.length-1)*q, lo=Math.floor(i); return s[lo]+(s[Math.min(lo+1,s.length-1)]-s[lo])*(i-lo); }
 function renderStats(c){
   const el=$("stBody"); if(!el) return; c=c||compute(S.pid);
   $("stats").classList.toggle("masked",S.masked); $("stPfName").textContent=pfName(S.pid);
@@ -2366,7 +2410,67 @@ function renderStats(c){
     ${kpi("Mua TB / lệnh",buys.length?mC(buys.reduce((s,t)=>s+amt(t),0)/buys.length):"—")}${kpi("Phí đã trả",mC(fees),fees>0?"down":"",c.bought>0?pctS(fees/c.bought).replace("+","")+" vốn":"")}${kpi("Mã đã giao dịch",String(syms.size),"","",false)}
     ${kpi("Lệnh lớn nhất",big?mC(amt(big)):"—","",big?esc(String(big.symbol).toUpperCase()+" · "+dShort(txTime(big))):"")}${kpi("Đang nắm giữ",String(c.rows.length),"","tài sản",false)}${kpi("Vốn đang nằm",mC(c.cost))}${kpi("Thời gian đầu tư",held.toLocaleString("vi-VN")+" ngày","",`từ ${esc(dShort(first))}`,false)}${kpi("Tần suất",(txs.length/Math.max(1,held/30)).toLocaleString("vi-VN",{maximumFractionDigits:1}),"","lệnh / tháng",false)}
   </div>`);
-  h=["Tổng quan", "Giá trị và vốn", "Phân bổ theo loại tài sản", "Đóng góp lãi / lỗ theo tài sản", "Hiệu quả từng tài sản", "Lãi / lỗ theo tháng", "Lợi nhuận theo tháng (%)", "Chỉ số hiệu suất", "Lợi nhuận tích lũy (%)", "Mức sụt giảm từ đỉnh", "Biến động 24h", "Dòng tiền mua / bán", "Rủi ro tiền tệ", "Thống kê giao dịch"].map(k=>sec[k]||"").join("");
+  // 12. period returns (all history)
+  { const now=Date.now(), y0=new Date(new Date().getFullYear(),0,1).getTime(), last=PA.ix[PA.ix.length-1]?.v||1;
+    const per=[["1 tuần",now-7*864e5],["1 tháng",now-30*864e5],["3 tháng",now-91*864e5],["6 tháng",now-182*864e5],["Từ đầu năm",y0],["1 năm",now-365*864e5]];
+    const at=cut=>{ let v=null; for(const p of PA.ix){ if(p.t<=cut) v=p.v; else break; } return v; };
+    const cells=per.map(([n,cut])=>{ const b=at(cut); if(b==null) return kpi(n,"—","","chưa đủ dữ liệu",false); const r=last/b-1, pl=PA.r.filter(x=>x.t>cut).reduce((s,x)=>s+x.pl,0);
+      return kpi(n,pctS(r),clsOf(r),`<span class="mask">${mS(pl)}</span>`,false); });
+    sec["Lợi nhuận theo kỳ"]=card("Lợi nhuận theo kỳ",`<div class="stGrid three">${cells.join("")}</div>`,"% đã loại trừ tiền nạp/rút; số tiền bên dưới là lãi/lỗ thực tế trong kỳ."); }
+  // 13. progress to the USD goal, with a projection
+  { const g=Number(ls.get("sts.goal",100000))||0, gv=g*fx("USD");
+    if(g>0&&c.value>0){ const p=c.value/gv, need=Math.max(0,gv-c.value);
+      const ds=dAll.length>1?(dAll[dAll.length-1].t-dAll[0].t)/864e5:0, dep=ds>=30?(dAll[dAll.length-1].c-dAll[0].c)/(ds/30.44):0;
+      const rate=PA.cagr!=null?PA.cagr:(PA.days>=30?Math.pow(1+PA.twr,365/PA.days)-1:null);
+      let eta=null; if(need>0){ const mr=rate!=null?Math.pow(1+Math.max(-0.9,Math.min(rate,3)),1/12)-1:0; let v=c.value; for(let m=1;m<=600;m++){ v=v*(1+mr)+Math.max(0,dep); if(v>=gv){ eta=m; break; } } }
+      const etaTxt=need<=0?"Đã đạt":eta==null?"—":eta<12?eta+" tháng":(eta/12).toLocaleString("vi-VN",{maximumFractionDigits:1})+" năm";
+      const etaD=eta?new Date(new Date().setMonth(new Date().getMonth()+eta)):null;
+      sec["Tiến độ tài sản"]=card(`Tiến tới ${g.toLocaleString("vi-VN")} $`,`<div class="bar" style="height:10px;border-radius:5px"><span style="width:${Math.min(100,p*100).toFixed(1)}%;background:linear-gradient(90deg,#B8892E,#F3D27A)"></span></div>
+        <div class="stGrid three">${kpi("Đã đạt",(p*100).toLocaleString("vi-VN",{maximumFractionDigits:1})+"%","",`<span class="mask">${esc(fmtIn(c.value/fx("USD"),"USD",{compact:true}))}</span>`,false)}${kpi("Còn thiếu",need>0?esc(fmtIn(need/fx("USD"),"USD",{compact:true})):"0","","",true)}${kpi("Ước tính đạt",etaTxt,need<=0?"up":"",etaD?"khoảng T"+(etaD.getMonth()+1)+"/"+etaD.getFullYear():"",false)}
+        ${kpi("Nạp ròng TB",dep?mS(dep):"—","","mỗi tháng")}${kpi("Lợi nhuận năm dùng để tính",rate==null?"—":pctS(rate,1),clsOf(rate||0),"theo lịch sử",false)}${kpi("Cần tăng thêm",need>0?pctS(need/c.value,0):"—","","nếu không nạp thêm",false)}</div>`,
+        "Ước tính giả định giữ nguyên tốc độ lợi nhuận năm và mức nạp tiền trung bình như trước đến nay, chỉ để tham khảo."); } }
+  // 14. vs market benchmarks
+  { loadBench(); const ls0=[{n:"Danh mục",col:"var(--ios-blue,#0A84FF)",pts:P.ix.map(p=>({t:p.t,v:p.v-1})),w:2.8}], rows2=[];
+    const rp=new Map(P.r.map(x=>[new Date(x.t).toDateString(),x.r]));
+    for(const b of BENCH){ const a=benchAlign(BM[b.k],d); if(!a) continue; const b0=a[0].v; ls0.push({n:b.n,col:b.col,pts:a.map(p=>({t:p.t,v:p.v/b0-1})),w:1.8});
+      const pr=[]; for(let i=1;i<a.length;i++){ const rb=a[i].v/a[i-1].v-1; if(!rb) continue; const r=rp.get(new Date(a[i].t).toDateString()); if(r!=null) pr.push([r,rb]); }
+      let beta=null,corr=null; if(pr.length>10){ const mx=pr.reduce((s,x)=>s+x[0],0)/pr.length, my=pr.reduce((s,x)=>s+x[1],0)/pr.length; let cv=0,vx=0,vy=0; for(const [x,y] of pr){ cv+=(x-mx)*(y-my); vx+=(x-mx)**2; vy+=(y-my)**2; } beta=vy?cv/vy:null; corr=vx&&vy?cv/Math.sqrt(vx*vy):null; }
+      rows2.push({...b,ret:a[a.length-1].v/b0-1,beta,corr}); }
+    const f2=x=>x==null?"—":x.toLocaleString("vi-VN",{minimumFractionDigits:2,maximumFractionDigits:2});
+    const body=ls0.length>1?`<div class="stLeg">${ls0.map(l=>`<span><i style="background:${l.col}"></i>${esc(l.n)}</span>`).join("")}</div>`+svgLines(ls0.map(l=>({pts:l.pts,col:l.col,w:l.w,area:false})),{fmt:v=>pctS(v,0),zero:true,pctAxis:true,id:"b"})+
+      `<div class="stTbl">${[{n:"Danh mục",col:"var(--ios-blue,#0A84FF)",ret:P.twr}].concat(rows2).map(r=>`<div class="tr"><span class="sw" style="background:${r.col}"></span><span class="nm">${esc(r.n)}${r.beta!=null?`<small>Beta ${f2(r.beta)} · tương quan ${f2(r.corr)}</small>`:""}</span><span class="r"><b class="${clsOf(r.ret)}">${pctS(r.ret,1)}</b>${r.beta!=null?`<small class="${clsOf(P.twr-r.ret)}">${P.twr-r.ret>=0?"hơn":"kém"} ${pctS(Math.abs(P.twr-r.ret),1).replace("+","")}</small>`:""}</span></div>`).join("")}</div>`
+      :`<div class="hint">${BM.busy||!BM.try?"Đang tải dữ liệu thị trường…":"Chưa đủ dữ liệu để so sánh trong khung này."}</div>`;
+    sec["So với thị trường"]=card("So với thị trường",body,"Cùng khung thời gian, tính từ 0%. Beta > 1: danh mục dao động mạnh hơn chỉ số đó; tương quan gần 1: đi cùng chiều."); }
+  // 15. realized P&L by asset
+  { const H={}, rl={}; for(const t of txs.slice().sort((a,b)=>(a.date||"").localeCompare(b.date||"")||(a.createdAt||"").localeCompare(b.createdAt||""))){ if(t.assetType==="cash") continue;
+      const k=key(t.assetType,t.symbol), h=H[k]||(H[k]={q:0,c:0}), q=Number(t.qty)||0, cc=t.ccy||"VND", v=q*(Number(t.price)||0)*fx(cc), fee=(Number(t.fee)||0)*fx(cc);
+      if(t.side==="sell"){ const avg=h.q>0?h.c/h.q:0, u=Math.min(q,h.q); const e=rl[k]||(rl[k]={type:t.assetType,symbol:String(t.symbol).toUpperCase(),pl:0,cost:0,n:0}); e.pl+=u*(Number(t.price)||0)*fx(cc)-avg*u-fee; e.cost+=avg*u; e.n++; h.c-=avg*u; h.q-=u; if(h.q<1e-12){h.q=0;h.c=0;} }
+      else { h.q+=q; h.c+=v+fee; } }
+    const rr=Object.values(rl).filter(r=>Math.abs(r.pl)>0).sort((a,b)=>b.pl-a.pl);
+    if(rr.length){ const win=rr.filter(r=>r.pl>0).length;
+      sec["Lãi đã chốt theo tài sản"]=card("Lãi đã chốt theo tài sản",`<div class="stGrid three" style="margin-bottom:4px">${kpi("Tổng đã chốt",mS(c.realized),clsOf(c.realized))}${kpi("Mã chốt lãi",win+"/"+rr.length,"up","",false)}${kpi("Tỷ lệ thắng",Math.round(win/rr.length*100)+"%","","",false)}</div>
+        <div class="stTbl">${rr.slice(0,10).map(r=>`<div class="tr">${logoHTML(r.type,r.symbol)}<span class="nm">${esc(r.symbol)}<small>${r.n} lệnh bán</small></span><span class="r"><b class="${clsOf(r.pl)} mask">${mS(r.pl)}</b><small class="${clsOf(r.pl)}">${r.cost>0?pctS(r.pl/r.cost,1):""}</small></span></div>`).join("")}</div>`,"Lãi/lỗ của các lần bán, so với giá vốn trung bình lúc bán (đã trừ phí)."); } }
+  // 16. distribution of daily returns + tail risk
+  if(P.n>=10){ const rs=P.r.map(x=>x.r), R=Math.max(Math.abs(quant(rs,0.02)),Math.abs(quant(rs,0.98)),0.005), st=[0.0025,0.005,0.01,0.02,0.05].find(x=>x*10>=R)||0.05, lo=-10*st, nb=21, bk=Array(nb).fill(0); for(const x of rs){ bk[Math.max(0,Math.min(nb-1,Math.round((x-lo)/st)))]++; }
+    const var95=quant(rs,0.05), tail=rs.filter(x=>x<=var95), cvar=tail.length?tail.reduce((s,x)=>s+x,0)/tail.length:var95;
+    const ups=rs.filter(x=>x>0), dns=rs.filter(x=>x<0), au=ups.length?ups.reduce((s,x)=>s+x,0)/ups.length:0, ad=dns.length?dns.reduce((s,x)=>s+x,0)/dns.length:0;
+    let ws=0,ls1=0,cw=0,cl=0; for(const x of rs){ if(x>0){cw++;cl=0;} else if(x<0){cl++;cw=0;} else {cw=0;cl=0;} ws=Math.max(ws,cw); ls1=Math.max(ls1,cl); }
+    let longDD=0, run=0; for(const p of P.dd){ run=p.v<-1e-6?run+1:0; longDD=Math.max(longDD,run); }
+    const mean=rs.reduce((s,x)=>s+x,0)/rs.length, sd=Math.sqrt(rs.reduce((s,x)=>s+(x-mean)**2,0)/rs.length)||1, skew=rs.reduce((s,x)=>s+((x-mean)/sd)**3,0)/rs.length;
+    const vd=Math.abs(var95)*c.value;
+    sec["Phân phối lợi nhuận ngày"]=card("Phân phối lợi nhuận ngày",svgBars(bk.map((n,i)=>({label:i===4||i===10||i===16?(i===10?"0":pctS(lo+i*st,st<0.01?1:0).replace(/,0%$/,"%")):"",v:n,x:lo+i*st})),{fmt:v=>String(Math.round(v)),pctAxis:true,h:200,maxW:22,col:(v,k)=>"var(--ios-blue,#0A84FF)"})+
+      `<div class="stGrid three">${kpi("VaR 95% / ngày",pctS(var95),"down",`<span class="mask">≈ ${mC(vd)}</span>`,false)}${kpi("CVaR 95%",pctS(cvar),"down","TB 5% ngày tệ nhất",false)}${kpi("Độ lệch",skew.toLocaleString("vi-VN",{maximumFractionDigits:2}),"",skew<0?"lệch về phía giảm":"lệch về phía tăng",false)}
+        ${kpi("TB ngày tăng",pctS(au),"up","",false)}${kpi("TB ngày giảm",pctS(ad),"down","",false)}${kpi("Tỷ lệ thắng/thua",ad?(au/-ad).toLocaleString("vi-VN",{maximumFractionDigits:2}):"—","","TB tăng / TB giảm",false)}
+        ${kpi("Chuỗi tăng dài nhất",ws+" ngày","up","",false)}${kpi("Chuỗi giảm dài nhất",ls1+" ngày","down","",false)}${kpi("Nằm dưới đỉnh lâu nhất",longDD+" ngày","","",false)}</div>`,
+      "Trục ngang là % lợi nhuận mỗi ngày (hai cột ngoài cùng gồm cả các ngày vượt ra ngoài), cột cao là nhiều ngày. VaR 95%: 19/20 ngày sẽ không lỗ quá mức này."); }
+  // 17. rolling 30-day volatility
+  { const r=PA.r, out=[]; for(let i=29;i<r.length;i++){ const w=r.slice(i-29,i+1).map(x=>x.r), m=w.reduce((s,x)=>s+x,0)/30, sd=Math.sqrt(w.reduce((s,x)=>s+(x-m)**2,0)/29); if(!S.srange||r[i].t>=Date.now()-S.srange*864e5) out.push({t:r[i].t,v:sd*Math.sqrt(365)}); }
+    if(out.length>2) sec["Biến động 30 ngày"]=card("Độ biến động 30 ngày",svgLines([{pts:out,col:"#BF5AF2",area:true}],{fmt:v=>pctS(v,0).replace("+",""),zero:true,pctAxis:true,id:"vo",h:220}),`Hiện tại ${pctS(out[out.length-1].v,0).replace("+","")}/năm. Càng cao thì giá trị danh mục lên xuống càng mạnh.`); }
+  // 18. weekday pattern
+  if(P.n>=14){ const W=[1,2,3,4,5,6,0], nm=["T2","T3","T4","T5","T6","T7","CN"], sum=Array(7).fill(0), cnt=Array(7).fill(0); for(const x of P.r){ const k=new Date(x.t).getDay(); sum[k]+=x.r; cnt[k]++; }
+    sec["Theo thứ trong tuần"]=card("Lợi nhuận TB theo thứ",svgBars(W.map((k,i)=>({label:nm[i],v:cnt[k]?sum[k]/cnt[k]:0})),{fmt:v=>pctS(v,2),pctAxis:true,h:200}),"Trung bình % thay đổi của danh mục vào từng ngày trong tuần (chứng khoán chỉ chạy T2–T6, crypto chạy cả tuần).");
+  }
+  h=["Tổng quan", "Lợi nhuận theo kỳ", "Tiến độ tài sản", "Giá trị và vốn", "So với thị trường", "Phân bổ theo loại tài sản", "Đóng góp lãi / lỗ theo tài sản", "Hiệu quả từng tài sản", "Lãi đã chốt theo tài sản", "Lãi / lỗ theo tháng", "Lợi nhuận theo tháng (%)", "Chỉ số hiệu suất", "Lợi nhuận tích lũy (%)", "Mức sụt giảm từ đỉnh", "Phân phối lợi nhuận ngày", "Biến động 30 ngày", "Theo thứ trong tuần", "Biến động 24h", "Dòng tiền mua / bán", "Rủi ro tiền tệ", "Thống kê giao dịch"].map(k=>sec[k]||"").join("");
   el.innerHTML=h;
 }
 function setStatus(m){ const n=$("statusNote"); n.hidden=!m; n.textContent=m||""; }
