@@ -184,6 +184,25 @@ const us = carry("us", await pool([...US_IDX, ...US_STOCKS], 4, async sym => {
   return { p, ch: pc ? +((p - pc) / pc * 100).toFixed(2) : 0, src: live ? src + "+CNBC" : src, ...(meta["us:" + sym] || {}), d: tail(d, 35) };
 }), [...US_IDX, ...US_STOCKS]);
 
+// ---------- live quotes: VPS (VN, realtime, % vs reference price like every VN board) and CNBC (US, regular session) ----------
+// Charts still come from DNSE / Nasdaq / CNBC bars; these only correct the headline price and daily change.
+const VPS_OK = [], CNBC_OK = [];
+for (let k = 0; k < VN.length; k += 50) { if (late()) break;
+  try { const q = await j(`https://bgapidatafeed.vps.com.vn/getliststockdata/${VN.slice(k, k + 50).join(",")}`, 12000);
+    for (const x of q || []) { const e = vn[x.sym], last = Number(x.lastPrice) * 1000, ref = Number(x.r) * 1000;
+      if (!e || !(last > 0) || !(ref > 0) || Math.abs(last / e.p - 1) > 0.3) continue;
+      e.p = last; e.ch = +((last - ref) / ref * 100).toFixed(2); e.ref = ref; e.src = "VPS"; delete e.stale; VPS_OK.push(x.sym); } } catch (e) { console.log("vps", e.message); } }
+const usQ = US_STOCKS.filter(s => us[s]);
+for (let k = 0; k < usQ.length; k += 40) { if (late()) break;
+  const syms = usQ.slice(k, k + 40);
+  try { const q = await j(`https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=${syms.map(s => s.replace("-", ".")).join("|")}&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=0&output=json`, 15000);
+    for (const x of (q.FormattedQuoteResult && q.FormattedQuoteResult.FormattedQuote) || []) {
+      const sym = String(x.symbol).replace(".", "-"), e = us[sym], last = Number(String(x.last).replace(/,/g, "")), prev = Number(String(x.previous_day_closing || "").replace(/,/g, ""));
+      if (!e || !(last > 0) || Math.abs(last / e.p - 1) > 0.3) continue;
+      const ch = prev > 0 && prev !== last ? (last - prev) / prev * 100 : parseFloat(String(x.change_pct).replace(/[+%,]/g, ""));
+      e.p = last; if (isFinite(ch)) e.ch = +ch.toFixed(2); e.src = (e.src || "").replace(/\+CNBC$/, "") + "+CNBC"; delete e.stale; CNBC_OK.push(sym); } } catch (e) { console.log("cnbc quote", e.message); } }
+console.log("live quotes: VPS", VPS_OK.length, "/", VN.length, "CNBC", CNBC_OK.length, "/", usQ.length);
+
 // ---------- USD/VND: Vietcombank sell rate, open.er-api as fallback ----------
 let fxr = null;
 try {
