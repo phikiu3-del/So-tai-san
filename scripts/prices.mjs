@@ -47,7 +47,13 @@ async function yahoo(sym, range, interval) {
   }
   throw last;
 }
-async function pool(items, n, fn) { const out = {}; let i = 0; await Promise.all(Array.from({ length: n }, async () => { while (i < items.length) { const k = items[i++]; try { const r = await fn(k); if (r) out[k] = r; } catch (e) {} } })); return out; }
+// Time budget: one run must finish well inside the loop interval. Symbols not reached keep their previous entry.
+const T0 = Date.now(), BUDGET = Number(process.env.BUDGET_MS || 6 * 60e3);
+setTimeout(() => { console.log("hard timeout, exiting"); process.exit(2); }, BUDGET + 3 * 60e3).unref();
+const late = () => Date.now() - T0 > BUDGET;
+async function pool(items, n, fn) { const out = {}; let i = 0, skipped = 0; await Promise.all(Array.from({ length: n }, async () => { while (i < items.length) { const k = items[i++]; if (late()) { skipped++; continue; } try { const r = await fn(k); if (r) out[k] = r; } catch (e) {} } })); if (skipped) console.log("out of time, skipped", skipped); return out; }
+// keep the last good entry for symbols that failed this run, so lists and prices never go blank
+const carry = (mk, cur, syms) => { const old = (prev && prev[mk]) || {}; let n = 0; for (const s of syms) if (!cur[s] && old[s]) { cur[s] = { ...old[s], stale: 1 }; n++; } if (n) console.log(mk, "carried over", n); return cur; };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function text(url, ms = 15000) { const c = new AbortController(); const t = setTimeout(() => c.abort(), ms); try { const r = await fetch(url, { headers: UA, signal: c.signal }); if (!r.ok) throw new Error(r.status); return await r.text(); } finally { clearTimeout(t); } }
 
@@ -105,7 +111,7 @@ const US_STOCKS = [...new Set([...(uni.us ? uni.us.list.map(x => x.s) : []), ...
 const meta = {}; for (const k of ["vn", "us"]) (uni[k] ? uni[k].list : []).forEach((x, i) => { meta[k + ":" + x.s] = { n: x.n, r: i + 1, m: x.m }; });
 
 // ---------- VN prices (DNSE first) ----------
-const vn = await pool([...VN_IDX, ...VN], 6, async sym => {
+const vn = carry("vn", await pool([...VN_IDX, ...VN], 6, async sym => {
   const full = HIST || !hasH("vn", sym);
   const d = await vnSeries(sym, "1D", full ? 946684800 : now - 60 * 86400); if (!d) return null;
   const i = await vnSeries(sym, "15", now - 9 * 86400);
@@ -117,7 +123,7 @@ const vn = await pool([...VN_IDX, ...VN], 6, async sym => {
   if (full) put(`h/vn/${fname(sym)}.json`, { at: Date.now(), src: d.src, d: d.s });
   if (i && i.s.t.length > 1) put(`i/vn/${fname(sym)}.json`, { at: Date.now(), src: i.src, w: i.s });
   return { p, ch: pc ? +((p - pc) / pc * 100).toFixed(2) : 0, src: d.src, ...(meta["vn:" + sym] || {}), d: tail(d.s, 35) };
-});
+}), [...VN_IDX, ...VN]);
 
 // ---------- US prices: daily closes from Nasdaq (CNBC fallback), intraday + live price from CNBC 5D ----------
 const NASDAQ_IDX = { "^GSPC": "SPX", "^IXIC": "COMP", "^DJI": "INDU" };
@@ -127,7 +133,7 @@ async function nasdaq(sym, full) {
   const idx = NASDAQ_IDX[sym], s = idx || sym.replace("-", ".");
   const cls = idx ? "index" : ETF.has(sym) ? "etf" : "stocks";
   const f = new Date((now - (full ? 3700 : 60) * 86400) * 1000).toISOString().slice(0, 10), t = new Date(now * 1000).toISOString().slice(0, 10);
-  const r = await j(`https://api.nasdaq.com/api/quote/${encodeURIComponent(s)}/historical?assetclass=${cls}&fromdate=${f}&todate=${t}&limit=${full ? 9999 : 60}`, 30000);
+  const r = await j(`https://api.nasdaq.com/api/quote/${encodeURIComponent(s)}/historical?assetclass=${cls}&fromdate=${f}&todate=${t}&limit=${full ? 9999 : 60}`, full ? 25000 : 12000);
   const rows = ((r.data && r.data.tradesTable && r.data.tradesTable.rows) || []).slice().reverse();
   const num = x => Number(String(x).replace(/[$,]/g, ""));
   const d = clean(rows.map(x => { const [m, dd, y] = x.date.split("/"); return Math.floor(Date.parse(`${y}-${m}-${dd}T21:00:00Z`) / 1000); }), rows.map(x => num(x.close)));
@@ -156,11 +162,13 @@ async function cnbcIntraday(sym) {
   return { w: clean(keep.map(b => Math.floor(Number(b.tradeTimeinMills) / 1000)), keep.map(b => b.close)), day: lastDay };
 }
 const usSrc = {};
-const us = await pool([...US_IDX, ...US_STOCKS], 3, async sym => {
+let nasdaqFails = 0; // Nasdaq sometimes stalls every request from a runner: stop asking after a few failures in a row
+const nasdaqT = async (sym, full) => { if (nasdaqFails >= 4) throw new Error("nasdaq off"); try { const d = await nasdaq(sym, full); nasdaqFails = 0; return d; } catch (e) { nasdaqFails++; throw e; } };
+const us = carry("us", await pool([...US_IDX, ...US_STOCKS], 4, async sym => {
   const full = HIST || !hasH("us", sym);
   const tries = sym.startsWith("^")
     ? (full ? [["Nasdaq", () => nasdaq(sym, true)], ["CNBC", () => cnbcDaily(sym)]] : [["CNBC", () => cnbcDaily(sym)], ["Nasdaq", () => nasdaq(sym, false)]])
-    : [["Nasdaq", () => nasdaq(sym, full)], ["Nasdaq", async () => { await sleep(1500); return nasdaq(sym, full); }], ["CNBC", () => cnbcDaily(sym)]];
+    : [["Nasdaq", () => nasdaqT(sym, full)], ["CNBC", () => cnbcDaily(sym)], ["Nasdaq", async () => { await sleep(1500); return nasdaqT(sym, full); }]];
   let d = null, src = "";
   for (const [s, f] of tries) { try { d = await f(); src = s; break; } catch (e) {} }
   if (!d) return null;
@@ -174,7 +182,26 @@ const us = await pool([...US_IDX, ...US_STOCKS], 3, async sym => {
   if (full) put(`h/us/${fname(sym)}.json`, { at: Date.now(), src, d });
   if (w) put(`i/us/${fname(sym)}.json`, { at: Date.now(), src: "CNBC", w: w.w });
   return { p, ch: pc ? +((p - pc) / pc * 100).toFixed(2) : 0, src: live ? src + "+CNBC" : src, ...(meta["us:" + sym] || {}), d: tail(d, 35) };
-});
+}), [...US_IDX, ...US_STOCKS]);
+
+// ---------- live quotes: VPS (VN, realtime, % vs reference price like every VN board) and CNBC (US, regular session) ----------
+// Charts still come from DNSE / Nasdaq / CNBC bars; these only correct the headline price and daily change.
+const VPS_OK = [], CNBC_OK = [];
+for (let k = 0; k < VN.length; k += 50) { if (late()) break;
+  try { const q = await j(`https://bgapidatafeed.vps.com.vn/getliststockdata/${VN.slice(k, k + 50).join(",")}`, 12000);
+    for (const x of q || []) { const e = vn[x.sym], last = Number(x.lastPrice) * 1000, ref = Number(x.r) * 1000;
+      if (!e || !(last > 0) || !(ref > 0) || Math.abs(last / e.p - 1) > 0.3) continue;
+      e.p = last; e.ch = +((last - ref) / ref * 100).toFixed(2); e.ref = ref; e.src = "VPS"; delete e.stale; VPS_OK.push(x.sym); } } catch (e) { console.log("vps", e.message); } }
+const usQ = US_STOCKS.filter(s => us[s]);
+for (let k = 0; k < usQ.length; k += 40) { if (late()) break;
+  const syms = usQ.slice(k, k + 40);
+  try { const q = await j(`https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=${syms.map(s => s.replace("-", ".")).join("|")}&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=0&output=json`, 15000);
+    for (const x of (q.FormattedQuoteResult && q.FormattedQuoteResult.FormattedQuote) || []) {
+      const sym = String(x.symbol).replace(".", "-"), e = us[sym], last = Number(String(x.last).replace(/,/g, "")), prev = Number(String(x.previous_day_closing || "").replace(/,/g, ""));
+      if (!e || !(last > 0) || Math.abs(last / e.p - 1) > 0.3) continue;
+      const ch = prev > 0 && prev !== last ? (last - prev) / prev * 100 : parseFloat(String(x.change_pct).replace(/[+%,]/g, ""));
+      e.p = last; if (isFinite(ch)) e.ch = +ch.toFixed(2); e.src = (e.src || "").replace(/\+CNBC$/, "") + "+CNBC"; delete e.stale; CNBC_OK.push(sym); } } catch (e) { console.log("cnbc quote", e.message); } }
+console.log("live quotes: VPS", VPS_OK.length, "/", VN.length, "CNBC", CNBC_OK.length, "/", usQ.length);
 
 // ---------- USD/VND: Vietcombank sell rate, open.er-api as fallback ----------
 let fxr = null;

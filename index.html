@@ -1950,7 +1950,10 @@ async function relayPtsV2(mk,sym,e,days){
 async function relayGet(mk,sym,days){
   const j=await relay(); const e=j&&j[mk]&&j[mk][sym]; if(!e||Date.now()-j.at>3*864e5) return null;
   const pts=j.v>=2?await relayPtsV2(mk,sym,e,days):relayPts(e,days); if(pts.length<2) return null;
-  if(j.v>=2&&(days===1||days===7)) return {pts,price:e.p,ch:e.ch,src:e.src};
+  if(j.v>=2&&(days===1||days===7)){ // intraday bars lag the live quote: end the line at the quoted price
+    const last=pts[pts.length-1];
+    if(e.p>0&&last&&last.v!==e.p){ if(j.at-last.t<40*60e3&&j.at>last.t) pts.push({t:j.at,v:e.p}); else pts[pts.length-1]={t:last.t,v:e.p}; }
+    return {pts,price:e.p,ch:e.ch,src:e.src}; }
   // keep the latest price at the end of daily series
   if(days!==1&&e.p&&pts.length) pts[pts.length-1]={t:pts[pts.length-1].t,v:e.p};
   return {pts,price:e.p,ch:e.ch,src:e.src};
