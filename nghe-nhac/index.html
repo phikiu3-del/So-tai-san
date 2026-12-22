@@ -170,6 +170,9 @@ let want = false, seeking = false, sleepAt = 0, sleepEnd = false, loadSeq = 0, n
 const S = Object.assign({ shuffle: false, repeat: 'all', id: null, pos: 0 }, (() => { try { return JSON.parse(localStorage.getItem('nghe-nhac')) } catch { return {} } })());
 const persist = () => { try { localStorage.setItem('nghe-nhac', JSON.stringify(S)) } catch {} };
 const byId = id => tracks.find(t => t.id === id);
+// Tiếng gốc luôn giữ nguyên trong máy; `cut` chỉ là số giây cuối không phát.
+const len = t => Math.max(0, t.dur - (t.cut || 0));
+const curEnd = () => { const t = byId(curId); return t ? Math.max(0, (au.duration || t.dur) - (t.cut || 0)) : 0; };
 
 function artOf(t) {
   if (!t?.art) return null;
@@ -186,12 +189,12 @@ function setArt(el, t) {
 function render() {
   const has = tracks.length > 0;
   $('empty').hidden = has; $('add').hidden = !has; $('search').hidden = tracks.length < 8;
-  $('count').textContent = has ? `${tracks.length} bài · ${fmt(tracks.reduce((a, t) => a + t.dur, 0))}` : '';
+  $('count').textContent = has ? `${tracks.length} bài · ${fmt(tracks.reduce((a, t) => a + len(t), 0))}` : '';
   const q = $('search').hidden ? '' : $('search').value.trim().toLocaleLowerCase('vi');
   const show = tracks.filter(t => t.name.toLocaleLowerCase('vi').includes(q));
   $('list').innerHTML = show.map(t => {
     const u = artOf(t);
-    return `<div class="row${t.id === curId ? ' on' : ''}" data-id="${t.id}"><button class="pick"><span class="art"${u ? ` style="background-image:url(${u})"` : ''}>${u ? '' : icon('note')}</span><span class="tx"><span class="nm">${esc(t.name)}</span><span class="sub">${fmt(t.dur)}</span></span></button><button class="ic" data-menu aria-label="Tuỳ chọn ${esc(t.name)}">${icon('dots')}</button></div>`;
+    return `<div class="row${t.id === curId ? ' on' : ''}" data-id="${t.id}"><button class="pick"><span class="art"${u ? ` style="background-image:url(${u})"` : ''}>${u ? '' : icon('note')}</span><span class="tx"><span class="nm">${esc(t.name)}</span><span class="sub">${fmt(len(t))}</span></span></button><button class="ic" data-menu aria-label="Tuỳ chọn ${esc(t.name)}">${icon('dots')}</button></div>`;
   }).join('');
 }
 $('list').onclick = e => {
@@ -277,18 +280,23 @@ au.onerror = () => {
 };
 au.onplaying = () => { want = true; showPlay(); };
 au.onpause = () => { if (!au.ended && !au.error && au.readyState > 1) { want = false; showPlay(); } };
-let lastSave = 0;
+let lastSave = 0, endT;
 au.ontimeupdate = () => {
-  const t = au.currentTime, d = au.duration || byId(curId)?.dur || 0;
+  const t = au.currentTime, d = curEnd(), cut = byId(curId)?.cut > 0;
   if (sleepAt && Date.now() >= sleepAt) { setSleep(0); pause(); }
   // Màn hình tắt: sang bài khi tiếng vẫn còn đang phát để iOS không cho app ngủ.
   if (document.hidden && want && !sleepEnd && nextUp && S.repeat !== 'one' && d > 5 && d - t < .35) return finished();
+  if (cut && want && d > 0 && d - t < .4) {
+    if (document.hidden || d - t < .03) return finished();
+    clearTimeout(endT);
+    endT = setTimeout(() => { if (want && !au.paused && byId(curId)?.cut > 0 && curEnd() - au.currentTime < .1) finished(); }, (d - t) * 1000);
+  }
   if (Math.abs(t - lastSave) > 5) { lastSave = t; S.pos = t; persist(); }
   if (!document.hidden) showTime(t, d);
 };
 au.onloadedmetadata = au.onseeked = position;
 function position() {
-  try { if (isFinite(au.duration)) navigator.mediaSession.setPositionState({ duration: au.duration, playbackRate: 1, position: Math.min(au.currentTime, au.duration) }) } catch {}
+  try { if (isFinite(au.duration)) navigator.mediaSession.setPositionState({ duration: curEnd(), playbackRate: 1, position: Math.min(au.currentTime, curEnd()) }) } catch {}
 }
 function showTime(t, d) {
   $('mTime').textContent = `${fmt(t)} / ${fmt(d)}`;
@@ -310,7 +318,7 @@ function showTrack() {
   if (!t) return;
   $('title').textContent = $('mName').textContent = t.name;
   setArt($('art'), t); setArt($('mArt'), t);
-  showTime(S.pos, t.dur); showPlay();
+  showTime(S.pos, len(t)); showPlay();
   if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({
     title: t.name, artist: 'Nghe Nhạc',
     artwork: [t.art ? { src: artOf(t), sizes: '512x512', type: 'image/jpeg' } : { src: new URL('icon-512.png', location).href, sizes: '512x512', type: 'image/png' }]
@@ -319,13 +327,13 @@ function showTrack() {
 if ('mediaSession' in navigator) {
   const on = (a, f) => { try { navigator.mediaSession.setActionHandler(a, f) } catch {} };
   on('play', play); on('pause', pause); on('nexttrack', () => go(1)); on('previoustrack', () => go(-1));
-  on('seekto', e => { au.currentTime = e.seekTime; });
+  on('seekto', e => { au.currentTime = Math.min(e.seekTime, curEnd()); });
 }
 // Vẫn có tiếng khi gạt nút im lặng (iOS 17 trở lên).
 try { if (navigator.audioSession) navigator.audioSession.type = 'playback' } catch {}
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { S.pos = au.currentTime; persist(); return; }
-  if (curId) showTime(au.currentTime, au.duration || byId(curId)?.dur);
+  if (curId) showTime(au.currentTime, curEnd());
   if (want && au.paused && au.getAttribute('src')) play();
 });
 
@@ -335,8 +343,8 @@ $('prev').onclick = () => go(-1);
 $('open').onclick = () => $('full').classList.add('up');
 $('close').onclick = () => $('full').classList.remove('up');
 $('more').onclick = () => menu(curId);
-$('seek').oninput = () => { seeking = true; const p = $('seek').value / 1000; $('seek').style.setProperty('--p', p * 100 + '%'); $('cur').textContent = fmt(p * (au.duration || 0)); };
-$('seek').onchange = () => { seeking = false; if (au.duration) au.currentTime = $('seek').value / 1000 * au.duration; };
+$('seek').oninput = () => { seeking = true; const p = $('seek').value / 1000; $('seek').style.setProperty('--p', p * 100 + '%'); $('cur').textContent = fmt(p * curEnd()); };
+$('seek').onchange = () => { seeking = false; if (au.duration) au.currentTime = $('seek').value / 1000 * curEnd(); };
 function showModes() {
   $('shuf').classList.toggle('on', S.shuffle); $('shuf').setAttribute('aria-pressed', S.shuffle);
   $('rep').classList.toggle('on', S.repeat !== 'off'); $('rep').classList.toggle('one', S.repeat === 'one');
@@ -347,7 +355,7 @@ $('rep').onclick = () => {
   S.repeat = { all: 'one', one: 'off', off: 'all' }[S.repeat]; persist(); prepareNext(); showModes();
   toast({ all: 'Lặp tất cả', one: 'Lặp một bài', off: 'Không lặp' }[S.repeat]);
 };
-function setSleep(min, end = false) { sleepAt = min ? Date.now() + min * 60000 : 0; sleepEnd = end; $('sleep').classList.toggle('on', !!(sleepAt || end)); showTime(au.currentTime, au.duration || byId(curId)?.dur); }
+function setSleep(min, end = false) { sleepAt = min ? Date.now() + min * 60000 : 0; sleepEnd = end; $('sleep').classList.toggle('on', !!(sleepAt || end)); showTime(au.currentTime, curEnd()); }
 
 /* ---------- Hộp chọn ---------- */
 const dlg = $('dlg');
@@ -368,8 +376,30 @@ function menu(id) {
   sheet(t.name, [
     ['Đổi tên', () => rename(t)],
     ...(id !== curId && curId ? [['Phát kế tiếp', () => { queue = queue.filter(x => x !== id); queue.splice(queue.indexOf(curId) + 1, 0, id); prepareNext(); toast('Sẽ phát kế tiếp'); }]] : []),
+    ['Cắt đoạn cuối', () => cutSheet(t)],
     ['Đưa lên đầu danh sách', () => { t.order = Math.min(...tracks.map(x => x.order)) - 1; saveTrack(t).catch(() => toast('Chưa lưu được thứ tự')); sortTracks(); if (!S.shuffle) makeQueue(); prepareNext(); render(); }],
     ['Xoá khỏi app', () => sheet(`Xoá “${t.name}”?`, [['Xoá bài', () => remove(t), 'main'], ['Giữ lại', null, 'soft']])]]);
+}
+const sec = n => n.toFixed(1).replace('.', ',');
+function cutSheet(t) {
+  const c = t.cut || 0;
+  const set = n => { setCut(t, Math.min(Math.max(0, n), Math.max(0, t.dur - 1)), true); cutSheet(t); };
+  sheet(c ? `Đang bỏ ${sec(c)} giây cuối` : 'Đang phát hết bài', [
+    ['Nghe thử đoạn cuối', () => hearEnd(t)],
+    ['Bỏ thêm 0,5 giây', () => set(c + .5)],
+    ...(c ? [['Bỏ ít đi 0,5 giây', () => set(c - .5)], ['Phát hết bài, không bỏ', () => set(0)]] : [])]);
+}
+async function hearEnd(t) {
+  const pos = Math.max(0, len(t) - 6);
+  if (t.id === curId) { au.currentTime = pos; return play(); }
+  if (!queue.includes(t.id)) makeQueue(t.id);
+  load(t.id, true, pos);
+}
+async function setCut(t, cut, mine) {
+  t.cut = cut; if (mine) t.cutMine = true;
+  await saveTrack(t).catch(() => toast('Chưa lưu được chỗ cắt'));
+  render();
+  if (t.id === curId) { showTime(au.currentTime, curEnd()); position(); }
 }
 function rename(t) {
   dlg.innerHTML = `<h3>Đổi tên</h3><form method="dialog"><input aria-label="Tên bài" maxlength="120" enterkeyhint="done"><button class="opt main">Lưu tên</button></form>`;
@@ -421,6 +451,98 @@ function niceName(file, n) {
   const base = file.name.replace(/\.[^.]+$/, '').replace(/_/g, ' ').trim();
   return !base || /^(img|vid|mov|dji|rpreplay|trim|video|copy|screen ?recording|[\d\W]+$)|^[0-9a-f-]{20,}/i.test(base) ? `Bài ${n}` : base;
 }
+/* ---------- Đuôi TikTok ----------
+   Video tải từ TikTok kết thúc bằng thẻ logo nền tối kèm một đoạn nhạc hiệu giống hệt nhau.
+   Khi thêm video: tìm đoạn hình tối ở cuối. Với bài chỉ còn tiếng: so đuôi các bài với nhau,
+   đoạn nào trùng nhau ở cuối hai bài khác nhau chính là nhạc hiệu, nhớ lại để so với bài sau. */
+const RATE = 4000, TAIL = 10, WIN = RATE / 10, MAXLAG = Math.round(RATE * .7);
+async function darkFrom(M, v) {
+  const d = await v.computeDuration(); if (d < 8) return null;
+  const at = []; for (let t = d - 8; t < d - .03; t += .1) at.push(t);
+  const sink = new M.CanvasSink(v, { width: 32, height: 56, fit: 'fill', poolSize: 1 });
+  let start = null, i = 0;
+  for await (const w of sink.canvasesAtTimestamps(at)) {
+    const t = at[i++]; if (!w) continue;
+    const p = w.canvas.getContext('2d').getImageData(0, 0, 32, 56).data;
+    let sum = 0; for (let k = 0; k < p.length; k += 4) sum += p[k] + p[k + 1] + p[k + 2];
+    if (sum / (p.length / 4) / 3 >= 40) start = null; else start ??= t;
+  }
+  return start !== null && d - start >= .8 && d - start <= 6.5 ? start : null;
+}
+async function tailOf(id) {
+  const blob = await getAudio(id);
+  const buf = await new OfflineAudioContext(1, 1, RATE * 2).decodeAudioData(await blob.arrayBuffer());
+  const n = Math.min(buf.length >> 1, RATE * TAIL), out = new Float32Array(n), from = buf.length - n * 2;
+  for (let c = 0; c < buf.numberOfChannels; c++) {
+    const x = buf.getChannelData(c);
+    for (let i = 0; i < n; i++) out[i] += x[from + i * 2] + x[from + i * 2 + 1];
+  }
+  return out;
+}
+// Hệ số giống nhau của n mẫu, đếm từ cuối: a lùi i mẫu, b lùi i + lag mẫu.
+function alike(a, b, lag, i, n, stride = 1) {
+  let ab = 0, aa = 0, bb = 0;
+  for (let k = i; k < i + n; k += stride) {
+    const x = a[a.length - 1 - k] || 0, y = b[b.length - 1 - k - lag] || 0;
+    ab += x * y; aa += x * x; bb += y * y;
+  }
+  const quiet = n / stride * 1e-5;
+  return { r: aa && bb ? ab / Math.sqrt(aa * bb) : 0, quiet: aa < quiet && bb < quiet };
+}
+// Trả về đoạn trùng ở cuối a và b (tính bằng mẫu, đếm từ cuối), hoặc null.
+function sharedTail(a, b) {
+  const span = Math.min(RATE * 2, a.length, b.length - MAXLAG); if (span < RATE * .8) return null;
+  let best = 0, lag = 0;
+  for (let l = -MAXLAG; l <= MAXLAG; l++) { const { r } = alike(a, b, l, Math.max(0, -l), span, 2); if (r > best) { best = r; lag = l; } }
+  if (best < .35) return null;
+  let miss = 0, hit = 0, end = 0, first = Math.max(0, -lag);
+  for (let i = first; i + WIN <= a.length && i + WIN + lag <= b.length; i += WIN) {
+    const { r, quiet } = alike(a, b, lag, i, WIN);
+    if (quiet) continue;
+    if (r > .6) { hit++; miss = 0; end = i + WIN; } else if (++miss >= 3) break;
+  }
+  return hit >= 8 && end >= RATE * .8 ? { a: end, b: end + lag, sec: end / RATE } : null;
+}
+let scanning = Promise.resolve();
+const scanTails = () => scanning = scanning.then(runScan).catch(() => {});
+async function runScan() {
+  const todo = tracks.filter(t => !t.cutMine && !t.cutHeard && t.dur > 5 && t.dur < 900).slice(-40);
+  // Đã so đúng nhóm bài này rồi thì không so lại mỗi lần mở app.
+  const sig = todo.map(t => t.id.slice(0, 8)).join();
+  if (!todo.length || S.scanned === sig) return;
+  const known = await getAudio('_tiktok').catch(() => null) || [];
+  const wait = []; let found = 0, learned = false;
+  const apply = async (t, samples) => {
+    const cut = Math.min(samples / RATE + .1, t.dur - 1);
+    if (cut <= 0 || !byId(t.id) || t.cutMine) return;
+    t.cutHeard = true; if (!t.cut) found++;
+    await setCut(t, cut);
+  };
+  for (const t of todo) {
+    let tail; try { tail = await tailOf(t.id) } catch { continue }
+    let m = null;
+    for (const k of known) if (m = sharedTail(k, tail)) break;
+    if (m) { await apply(t, m.b); continue; }
+    for (const w of wait) {
+      await new Promise(r => setTimeout(r));
+      const p = sharedTail(w.tail, tail);
+      // Trùng quá dài nghĩa là hai video dùng cùng một bài hát, không phải nhạc hiệu.
+      if (!p || p.sec > 6.5) continue;
+      known.push(w.tail.slice(-p.a)); learned = true;
+      await apply(t, p.b);
+      for (const o of [...wait]) {
+        const q = o === w ? { b: p.a } : sharedTail(known.at(-1), o.tail);
+        if (q) { wait.splice(wait.indexOf(o), 1); await apply(o.t, q.b); }
+      }
+      m = p; break;
+    }
+    if (!m) wait.push({ t, tail });
+    await new Promise(r => setTimeout(r));
+  }
+  if (learned) await tx(['audio'], 'readwrite', x => x.objectStore('audio').put(known.slice(-4), '_tiktok'));
+  S.scanned = todo.filter(t => !t.cutHeard).map(t => t.id.slice(0, 8)).join(); persist();
+  if (found) toast(`Đã bỏ đuôi TikTok ở ${found} bài`);
+}
 async function extract(file, onProgress) {
   const M = await import('./mediabunny.min.mjs');
   const input = new M.Input({ source: new M.BlobSource(file), formats: M.ALL_FORMATS });
@@ -430,7 +552,7 @@ async function extract(file, onProgress) {
     for (const t of list) if (await t.getCodec()) { pick = t.number; break; }
     if (!list.length) throw Object.assign(new Error('silent'), { silent: true });
     if (!pick) throw new Error('codec');
-    let art = null;
+    let art = null, dark = null;
     try {
       const v = await input.getPrimaryVideoTrack();
       if (v && await v.canDecode()) {
@@ -438,14 +560,15 @@ async function extract(file, onProgress) {
         const at = Math.min(3, (await v.computeDuration()) / 3);
         const c = (await timeout(sink.getCanvas(at), 8000))?.canvas;
         if (c) art = c.convertToBlob ? await c.convertToBlob({ type: 'image/jpeg', quality: .8 }) : await new Promise(r => c.toBlob(r, 'image/jpeg', .8));
+        dark = await timeout(darkFrom(M, v), 20000);
       }
     } catch {}
     const output = new M.Output({ format: new M.Mp4OutputFormat({ fastStart: 'in-memory' }), target: new M.BufferTarget() });
     const conv = await M.Conversion.init({ input, output, showWarnings: false, video: { discard: true }, audio: t => t.number === pick ? {} : { discard: true } });
-    if (!conv.isValid) return { art };
+    if (!conv.isValid) return { art, dark };
     conv.onProgress = onProgress;
     await conv.execute();
-    return { art, blob: new Blob([output.target.buffer], { type: 'audio/mp4' }) };
+    return { art, dark, blob: new Blob([output.target.buffer], { type: 'audio/mp4' }) };
   } finally { input.dispose?.(); }
 }
 async function runImport(files) {
@@ -455,16 +578,16 @@ async function runImport(files) {
     const label = `Đang lấy nhạc ${i + 1}/${files.length}`;
     progress(label, i / files.length);
     try {
-      let blob = file, art = null;
+      let blob = file, art = null, dark = null;
       if (!file.type.startsWith('audio/')) {
         const r = await extract(file, p => progress(label, (i + p) / files.length)).catch(e => { if (e.silent) throw e; return {}; });
-        art = r.art || null; if (r.blob) blob = r.blob;
+        art = r.art || null; dark = r.dark ?? null; if (r.blob) blob = r.blob;
       }
       const dur = await probe(blob);
       if (blob === file) blob = new Blob([await file.arrayBuffer()], { type: file.type });
       const id = crypto.randomUUID();
       const order = tracks.length ? Math.max(...tracks.map(t => t.order)) + 1 : 1;
-      const t = { id, name: niceName(file, tracks.length + 1), dur, art, order, added: Date.now() };
+      const t = { id, name: niceName(file, tracks.length + 1), dur, art, order, added: Date.now(), cut: dark !== null && dur - dark > 0 && dur - dark < 8 ? dur - dark + .1 : 0 };
       await tx(['tracks', 'audio'], 'readwrite', x => { x.objectStore('tracks').put(t); x.objectStore('audio').put(blob, id); });
       tracks.push(t); ok++;
       if (queue.length) queue.push(id);
@@ -475,6 +598,7 @@ async function runImport(files) {
     }
   }
   progress('');
+  if (ok) scanTails();
   if (curId) prepareNext(); else if (tracks.length) { makeQueue(tracks[0].id); load(queue[0], false); }
   toast([full && 'Máy hết chỗ trống', ok && `Đã thêm ${ok} bài`, silent && `${silent} video không có tiếng`, bad && `${bad} tệp không đọc được`].filter(Boolean).join(' · '));
 }
@@ -488,6 +612,7 @@ try {
   tracks = await tx(['tracks'], 'readonly', t => t.objectStore('tracks').getAll()); sortTracks(); render();
   if (tracks.length && !curId) { const id = byId(S.id) ? S.id : tracks[0].id; makeQueue(id); load(id, false, id === S.id ? S.pos : 0); }
 } catch { render(); toast('Không mở được kho nhạc trong máy'); }
+scanTails();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
