@@ -393,6 +393,25 @@ html.navgap .wrap{padding-bottom:96px}
 .stHero .hl{font-size:14px;font-weight:600;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .stHero .pill{font-size:12px;padding:2px 7px;border-radius:999px;background:var(--raised)}
 .stHero .mut{font-weight:400;font-size:12.5px}
+/* "Hành trình tài sản": the animated asset film */
+.film .fHd{display:flex;flex-direction:column;gap:2px;font-variant-numeric:tabular-nums}
+.film .fRow{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.film .fDate{font-family:var(--f-ios);font-size:15px;font-weight:600;color:var(--muted);white-space:nowrap}
+.film .fV{font-family:var(--f-ios);font-size:30px;font-weight:800;letter-spacing:-.02em;line-height:1.15;white-space:nowrap}
+.film .fPl{font-size:14px;font-weight:600}.film .fPl .mut{font-weight:400}
+.film .fBox{position:relative;touch-action:manipulation;cursor:pointer}
+.film canvas{display:block;width:100%;height:270px}
+.film .fBig{position:absolute;left:50%;top:44%;width:68px;height:68px;margin:-34px 0 0 -34px;border-radius:50%;display:grid;place-items:center;background:var(--ios-glass);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:inset 0 0 0 .5px var(--ios-edge),0 6px 24px rgba(0,0,0,.28);transition:opacity .2s,transform .2s;pointer-events:none}
+.film .fBig svg{width:30px;height:30px;fill:var(--fg)}
+.film.on .fBig{opacity:0;transform:scale(.8)}
+.film .fCtl{display:grid;grid-template-columns:44px minmax(0,1fr) 48px;gap:8px;align-items:center}
+.film .fCtl button{height:44px;border-radius:22px;background:var(--raised);color:var(--fg);display:grid;place-items:center;font-family:var(--f-ios);font-size:14px;font-weight:700;padding:0;border:0}
+.film .fCtl svg{width:20px;height:20px;fill:currentColor}
+.film input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:44px;margin:0;padding:0;border:0;background:none;touch-action:pan-y;--p:0%}
+.film input[type=range]::-webkit-slider-runnable-track{height:5px;border-radius:3px;background:linear-gradient(90deg,#D9AE4C var(--p),var(--raised) var(--p))}
+.film input[type=range]::-moz-range-track{height:5px;border-radius:3px;background:linear-gradient(90deg,#D9AE4C var(--p),var(--raised) var(--p))}
+.film input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;margin-top:-7.5px;border-radius:50%;background:#fff;box-shadow:0 1px 5px rgba(0,0,0,.4)}
+.film input[type=range]::-moz-range-thumb{width:20px;height:20px;border:0;border-radius:50%;background:#fff;box-shadow:0 1px 5px rgba(0,0,0,.4)}
 /* iOS zooms into inputs under 16px; keep them at 16px so tapping search never zooms */
 input,select,textarea,.inp{font-size:16px!important}
 html,body{overflow-x:hidden;-webkit-text-size-adjust:100%;text-size-adjust:100%}
@@ -682,6 +701,14 @@ html.navgap .bkbar{bottom:82px}
 <div class="wrap" id="stats" hidden>
   <header class="head"><button class="switch" id="stPf" aria-label="Đổi danh mục"><span class="ic"><svg viewBox="0 0 24 24"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg></span><span><h1 style="font-size:22px;margin:0">Thống kê</h1><span class="mut" id="stPfName" style="font-size:12px"></span></span></button></header>
   <div class="range stRange" id="stRange" style="grid-template-columns:repeat(4,1fr)"><button data-r="30">1 tháng</button><button data-r="90">3 tháng</button><button data-r="365">1 năm</button><button data-r="0">Tất cả</button></div>
+  <section class="stCard film" id="film" hidden>
+    <div class="fHd"><div class="fRow"><span class="stT">Hành trình tài sản</span><span class="fDate" id="fDate"></span></div>
+      <div class="fV mask" id="fV"></div><div class="fPl" id="fPl"></div></div>
+    <div class="fBox" id="fBox"><canvas id="fCv" role="img" aria-label="Video quá trình tài sản: trục ngang là thời gian, trục đứng là tổng tài sản"></canvas>
+      <span class="fBig"><svg viewBox="0 0 24 24"><path d="M8 5.2v13.6a1 1 0 0 0 1.5.86l11-6.8a1 1 0 0 0 0-1.72l-11-6.8A1 1 0 0 0 8 5.2z"/></svg></span></div>
+    <div class="fCtl"><button id="fPlay" aria-label="Phát"></button><input type="range" id="fSeek" min="0" max="1000" value="1000" aria-label="Tua video"><button id="fSpd" aria-label="Tốc độ phát">1×</button></div>
+    <div class="stLeg"><span><i style="background:#D9AE4C"></i>Tổng tài sản</span><span><i style="background:var(--muted)"></i>Vốn ròng</span></div>
+  </section>
   <div id="stBody" style="display:flex;flex-direction:column;gap:14px"></div>
 </div>
 <div class="bkbar" id="bkBar" hidden role="status"><span class="sic" style="background:#FF375F"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><div class="bkt"><b>Sao lưu cuối ngày</b><span>Có thay đổi chưa lưu ra file</span></div><button id="bkLater" class="bkl">Để sau</button><button id="bkSave" class="bks">Lưu file</button></div>
@@ -2318,11 +2345,81 @@ function benchAlign(pts,d){ if(!pts||pts.length<2||!d.length) return null; let j
   for(const p of d){ while(j+1<pts.length&&pts[j+1].t<=p.t+864e5/2) j++; if(pts[j].t>p.t+864e5/2) continue; out.push({t:p.t,v:pts[j].v}); }
   return out.length>1?out:null; }
 function quant(a,q){ if(!a.length) return 0; const s=a.slice().sort((x,y)=>x-y), i=(s.length-1)*q, lo=Math.floor(i); return s[lo]+(s[Math.min(lo+1,s.length-1)]-s[lo])*(i-lo); }
+/* "Hành trình tài sản": the value line is drawn day by day while both axes zoom out with it.
+   Everything on screen is a pure function of FILM.p (0..1), so playing, pausing and seeking share one draw call. */
+const FILM={p:1,on:false,speed:1,key:"",d:null,secs:14};
+const F_ICON={play:'<svg viewBox="0 0 24 24"><path d="M8 5.2v13.6a1 1 0 0 0 1.5.86l11-6.8a1 1 0 0 0 0-1.72l-11-6.8A1 1 0 0 0 8 5.2z"/></svg>',pause:'<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4.4" height="14" rx="1.4"/><rect x="13.6" y="5" width="4.4" height="14" rx="1.4"/></svg>',
+  again:'<svg viewBox="0 0 24 24"><path d="M12 5V2L7 6l5 4V7a5.5 5.5 0 1 1-5.5 5.5h-2A7.5 7.5 0 1 0 12 5z"/></svg>'};
+const clamp01=x=>Math.max(0,Math.min(1,x));
+function filmData(c){
+  const now=Date.now(); let pts=series().map(p=>({t:p[0],v:p[1],c:p[2]})).filter(p=>p.t<now); pts.push({t:now,v:c.value,c:c.value-c.total});
+  if(S.srange) pts=pts.filter(p=>p.t>=now-S.srange*864e5);
+  if(pts.length<3||now-pts[0].t<36e5) return null;
+  const t0=pts[0].t, span=now-t0, N=400, hi=[], lo=[]; let mx=-Infinity,mn=Infinity,j=0;
+  for(let i=0;i<=N;i++){ const t=t0+span*i/N; while(j<pts.length&&pts[j].t<=t){ mx=Math.max(mx,pts[j].v,pts[j].c); mn=Math.min(mn,pts[j].v,pts[j].c); j++; } hi.push(mx); lo.push(mn); }
+  // averaging a short look-ahead makes the vertical axis glide out before the line needs the room
+  const w=24, ahead=a=>a.map((_,i)=>{ let s=0; for(let k=0;k<w;k++) s+=a[Math.min(N,i+k)]; return s/w; });
+  // calendar ticks, each with its coarsest level: year, half, quarter, month, half month, week, day
+  const ticks=[], d=new Date(t0); d.setHours(0,0,0,0); d.setDate(d.getDate()+1);
+  for(;d.getTime()<=now;d.setDate(d.getDate()+1)){ const D=d.getDate(), m=d.getMonth();
+    const l=D===1?(m===0?0:m===6?1:m%3===0?2:3):D===15?4:D===8||D===22?5:6;
+    ticks.push({t:d.getTime(),l,s:l===0?String(d.getFullYear()):l<4?"Thg "+(m+1):D+"/"+(m+1)}); }
+  return {pts,t0,span,N,hi:ahead(hi),lo:ahead(lo),ticks};
+}
+function filmAt(d,t){ const a=d.pts; let lo=0,hi=a.length-1; while(lo<hi){ const m=(lo+hi+1)>>1; if(a[m].t<=t) lo=m; else hi=m-1; }
+  const x=a[lo],y=a[lo+1]; if(!y) return {i:lo,v:x.v,c:x.c}; const k=clamp01((t-x.t)/(y.t-x.t||1)); return {i:lo,v:x.v+(y.v-x.v)*k,c:x.c+(y.c-x.c)*k}; }
+function filmDraw(){
+  const d=FILM.d, cv=$("fCv"), W=cv.clientWidth, H=cv.clientHeight; if(!d||!W) return;
+  const p=FILM.p, t=d.t0+d.span*p, cur=filmAt(d,t), pl=cur.v-cur.c;
+  const dt=new Date(t); $("fDate").textContent=dt.getDate()+" thg "+(dt.getMonth()+1)+", "+dt.getFullYear(); $("fV").textContent=money(cur.v);
+  $("fPl").innerHTML=`<span class="${clsOf(pl)}"><span class="mask">${esc(money(pl,{sign:true,compact:true}))}</span>${cur.c>0?" ("+pctS(pl/cur.c,1)+")":""}</span> <span class="mut">so với vốn ròng</span>`;
+  const sk=$("fSeek"); sk.value=Math.round(p*1000); sk.style.setProperty("--p",(p*100).toFixed(1)+"%");
+  const r=Math.min(3,devicePixelRatio||1); if(cv.width!==Math.round(W*r)||cv.height!==Math.round(H*r)){ cv.width=Math.round(W*r); cv.height=Math.round(H*r); }
+  const g=cv.getContext("2d"); g.setTransform(r,0,0,r,0,0); g.clearRect(0,0,W,H);
+  const cs=getComputedStyle($("film")), col=n=>cs.getPropertyValue(n).trim(), fg=col("--fg"), mut=col("--muted"), line=col("--line"), gold="#D9AE4C";
+  const L=2, Rg=S.masked?14:70, T=12, B=26, pw=W-L-Rg, ph=H-T-B;
+  const fi=p*d.N, i0=Math.floor(fi), i1=Math.min(d.N,i0+1), mix=a=>a[i0]+(a[i1]-a[i0])*(fi-i0);
+  let hi=mix(d.hi), lo=mix(d.lo); const rg=Math.max(hi-lo,Math.abs(hi)*0.04,1); const lo0=lo; lo-=rg*0.14; if(lo0>=0&&lo<0) lo=0; hi+=rg*0.1;
+  const xs=d.span*Math.max(p,0.1), X=x=>L+(x-d.t0)/xs*pw, Y=v=>T+(1-(v-lo)/(hi-lo))*ph;
+  g.font='11.5px -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif'; g.lineWidth=1;
+  // vertical axis: round amounts in the display currency (1-5-10 steps); finer steps fade in and out as the scale changes
+  const u=fx(view()), px=ph/((hi-lo)/u), top=hi/u, bot=lo/u; g.textAlign="left"; g.textBaseline="middle";
+  for(let e=Math.floor(Math.log10((hi-lo)/u))-2,n=0;n<8;n++){ const st=10**(e+(n>>1))*(n%2?5:1), up=n%2?2:5, al=clamp01((st*px-22)/14); if(!al||st>top-bot) continue;
+    const coarse=st*up<=top-bot;
+    for(let k=Math.ceil(bot/st);k*st<=top;k++){ if(coarse&&k%up===0) continue; const y=Y(k*st*u); g.globalAlpha=al; g.strokeStyle=line; g.beginPath(); g.moveTo(L,y); g.lineTo(L+pw,y); g.stroke();
+      if(!S.masked){ g.fillStyle=mut; g.fillText(k?money(k*st*u,{compact:true}):"0",L+pw+10,Math.max(8,y)); } } }
+  // horizontal axis: time
+  const LV=[365,182,91,30.4,15,7.4,1], fade=LV.map(n=>clamp01((n*864e5/xs*pw-44)/14)); g.textAlign="center"; g.textBaseline="alphabetic";
+  for(const k of d.ticks){ const a=fade[k.l]; if(!a) continue; const x=X(k.t); if(x>L+pw+1) break; g.globalAlpha=a*0.6; g.strokeStyle=line; g.beginPath(); g.moveTo(x,T); g.lineTo(x,T+ph); g.stroke();
+    const hw=g.measureText(k.s).width/2; if(x-hw<0) continue; g.globalAlpha=a*clamp01((L+pw+12-x)/20); g.fillStyle=mut; g.fillText(k.s,x,H-7); }
+  g.globalAlpha=1;
+  const path=f=>{ g.beginPath(); for(let i=0;i<=cur.i;i++){ const q=d.pts[i]; i?g.lineTo(X(q.t),Y(q[f])):g.moveTo(X(q.t),Y(q[f])); } g.lineTo(X(t),Y(cur[f])); };
+  const hx=X(t), hy=Y(cur.v); g.lineJoin=g.lineCap="round";
+  path("v"); g.lineTo(hx,T+ph); g.lineTo(L,T+ph); g.closePath(); const gr=g.createLinearGradient(0,T,0,T+ph); gr.addColorStop(0,"rgba(217,174,76,.42)"); gr.addColorStop(1,"rgba(217,174,76,0)"); g.fillStyle=gr; g.fill();
+  path("c"); g.setLineDash([5,5]); g.strokeStyle=mut; g.lineWidth=1.5; g.stroke(); g.setLineDash([]);
+  path("v"); g.strokeStyle=gold; g.lineWidth=2.6; g.stroke();
+  const pulse=FILM.on?0.5+0.5*Math.sin(p*FILM.secs*5):0; g.fillStyle=gold; g.globalAlpha=0.22; g.beginPath(); g.arc(hx,hy,9+3*pulse,0,7); g.fill();
+  g.globalAlpha=1; g.beginPath(); g.arc(hx,hy,5,0,7); g.fill(); g.fillStyle=fg; g.beginPath(); g.arc(hx,hy,2,0,7); g.fill();
+}
+function filmState(on){ FILM.on=on; $("film").classList.toggle("on",on); const b=$("fPlay"); b.innerHTML=on?F_ICON.pause:FILM.p>=1?F_ICON.again:F_ICON.play; b.setAttribute("aria-label",on?"Tạm dừng":FILM.p>=1?"Phát từ đầu":"Phát tiếp"); }
+function filmStep(now){ if(!FILM.on) return; if($("stats").hidden){ filmState(false); return; }
+  FILM.p=Math.min(1,FILM.p+Math.min(100,Math.max(0,now-FILM.last))/1000*FILM.speed/FILM.secs); FILM.last=now;
+  if(FILM.p>=1){ filmState(false); filmUpdate(compute(S.pid)); return; } // finish on the freshest prices
+  filmDraw(); requestAnimationFrame(filmStep); }
+function filmToggle(){ if(!FILM.d) return; if(FILM.on){ filmState(false); filmDraw(); return; } if(FILM.p>=1) FILM.p=0; FILM.last=performance.now(); filmState(true); requestAnimationFrame(filmStep); }
+function filmUpdate(c){ // called on every stats render; a running film keeps its data, a paused one keeps its place
+  const k=[S.pid,S.srange].join("|"); if(k===FILM.key&&FILM.d&&FILM.p<1){ if(!FILM.on) FILM.d=filmData(c)||FILM.d; filmDraw(); return; }
+  FILM.key=k; FILM.d=filmData(c); FILM.p=1; $("film").hidden=!FILM.d; filmState(false); filmDraw(); }
+$("fPlay").onclick=filmToggle; $("fBox").onclick=filmToggle;
+$("fSpd").onclick=()=>{ const l=[1,2,0.5]; FILM.speed=l[(l.indexOf(FILM.speed)+1)%l.length]; $("fSpd").textContent=String(FILM.speed).replace(".",",")+"×"; };
+$("fSeek").oninput=e=>{ if(!FILM.d) return; FILM.p=e.target.value/1000; filmState(false); filmDraw(); };
+if(window.ResizeObserver) new ResizeObserver(()=>filmDraw()).observe($("fCv"));
 function renderStats(c){
   const el=$("stBody"); if(!el) return; c=c||compute(S.pid);
   $("stats").classList.toggle("masked",S.masked); $("stPfName").textContent=pfName(S.pid);
   document.querySelectorAll("#stRange button").forEach(b=>b.setAttribute("aria-pressed",Number(b.dataset.r)===S.srange));
   const txs=Object.values(S.txs).filter(t=>S.pid===ALL||t.pid===S.pid);
+  if(txs.length) filmUpdate(c); else { FILM.d=null; filmState(false); $("film").hidden=true; }
   if(!txs.length){ el.innerHTML='<div class="empty"><b>Chưa có dữ liệu để thống kê</b>Thêm giao dịch ở tab Danh mục, app sẽ tự phân tích ở đây.</div>'; return; }
   const d=statSeries(c,S.srange), P=perf(d), dAll=S.srange?statSeries(c,0):d, PA=S.srange?perf(dAll):P;
   const roi=c.bought>0?c.total/c.bought:0; const first=Math.min(...txs.map(txTime)); const held=Math.max(1,Math.round((Date.now()-first)/864e5));
