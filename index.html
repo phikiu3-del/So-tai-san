@@ -2131,18 +2131,31 @@ function cgSearch(q){
   cgSearched.set(k,pr); return pr;
 }
 let mkSearchT=null;
+// Coin list sources: our relay file (coins.json, no rate limit) while fresh, then CoinGecko, then whichever saved list is newest.
+// CoinGecko without a key refuses after a few calls a minute, so a failure must never replace a good list with a shorter one.
+const CG_MARKETS="https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=100&page=1&sparkline=true&price_change_percentage=24h";
+const BN_LIST=[["BTC","Bitcoin"],["ETH","Ethereum"],["BNB","BNB"],["XRP","XRP"],["SOL","Solana"],["TRX","TRON"],["DOGE","Dogecoin"],["ADA","Cardano"],["LINK","Chainlink"],["BCH","Bitcoin Cash"],["AVAX","Avalanche"],["LTC","Litecoin"],["SUI","Sui"],["SHIB","Shiba Inu"],["DOT","Polkadot"],["UNI","Uniswap"],["NEAR","NEAR Protocol"],["PEPE","Pepe"],["APT","Aptos"]];
+let cryptoTry=0;
+function setCrypto(at,rows){ const have=new Set(rows.map(r=>r.id)); // keep coins the user searched for
+  const extra=(M.crypto&&M.crypto.rows||[]).filter(r=>r.x&&r.id&&!have.has(r.id)); M.crypto={at,rows:[...rows,...extra]}; ls.set("sts.mk.crypto",{at,rows}); }
 async function loadCrypto(force){
-  if(M.loading.crypto||(!force&&M.crypto&&Date.now()-M.crypto.at<3*60e3)) return; M.loading.crypto=true; renderMarket();
-  try{
-    const j=await getJSON("https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=100&page=1&sparkline=true&price_change_percentage=24h",15000);
-    if(Array.isArray(j)&&j.length){ M.crypto={at:Date.now(),rows:j.map(c=>({sym:String(c.symbol).toUpperCase(),id:c.id,name:c.name,img:/^https:\/\//.test(c.image||"")?c.image:"",rank:c.market_cap_rank,mcap:c.market_cap,price:c.current_price,cg:c.current_price,ch:c.price_change_percentage_24h,sp:downsample(c.sparkline_in_7d&&c.sparkline_in_7d.price,48)}))}; ls.set("sts.mk.crypto",M.crypto); }
+  if(M.loading.crypto||(!force&&M.crypto&&Date.now()-Math.max(M.crypto.at,cryptoTry)<3*60e3)) return; M.loading.crypto=true; cryptoTry=Date.now(); renderMarket();
+  const rl=await getJSON(RAW+"coins.json?t="+Math.floor(Date.now()/60e3),10000).catch(()=>null), rlOk=!!(rl&&rl.at&&Array.isArray(rl.rows)&&rl.rows.length);
+  const useRelay=()=>{ if(rlOk&&!(M.crypto&&M.crypto.at>=rl.at&&M.crypto.rows.some(r=>!r.x&&r.id))) setCrypto(rl.at,rl.rows); };
+  if(rlOk&&Date.now()-rl.at<10*60e3) useRelay();
+  else try{
+    const j=await getJSON(CG_MARKETS,15000); if(!Array.isArray(j)||!j.length) throw new Error("empty");
+    setCrypto(Date.now(),j.map(c=>({sym:String(c.symbol).toUpperCase(),id:c.id,name:c.name,img:/^https:\/\//.test(c.image||"")?c.image:"",rank:c.market_cap_rank,mcap:c.market_cap,price:c.current_price,cg:c.current_price,ch:c.price_change_percentage_24h,sp:downsample(c.sparkline_in_7d&&c.sparkline_in_7d.price,48)})));
   }catch(e){
-    // fallback: Binance 24h tickers for a fixed list
-    try{ const syms=["BTC","ETH","BNB","SOL","XRP","DOGE","ADA","TRX","TON","AVAX","LINK","DOT","LTC","SHIB","BCH","NEAR","UNI","APT","SUI","PEPE"];
-      const j=await getJSON("https://data-api.binance.vision/api/v3/ticker/24hr?symbols="+encodeURIComponent(JSON.stringify(syms.map(s=>s+"USDT"))));
-      if(Array.isArray(j)) M.crypto={at:Date.now(),rows:j.map((t,i)=>({sym:t.symbol.replace(/USDT$/,""),name:"",img:"",rank:i+1,mcap:0,price:Number(t.lastPrice),ch:Number(t.priceChangePercent),sp:[]}))}; }catch(e2){}
+    useRelay();
+    if(!(M.crypto&&M.crypto.rows.some(r=>!r.x))) try{ // nothing saved at all: short list from Binance, in market-cap order
+      const j=await getJSON("https://data-api.binance.vision/api/v3/ticker/24hr?symbols="+encodeURIComponent(JSON.stringify(BN_LIST.map(s=>s[0]+"USDT"))));
+      const by=new Map((Array.isArray(j)?j:[]).map(t=>[t.symbol,t]));
+      const rows=BN_LIST.map(([sym,name],i)=>{ const t=by.get(sym+"USDT"); return t&&Number(t.lastPrice)>0?{sym,name,img:"",rank:i+1,mcap:0,price:Number(t.lastPrice),ch:Number(t.priceChangePercent),sp:[]}:null; }).filter(Boolean);
+      if(rows.length) M.crypto={at:Date.now(),src:"Binance",rows:[...rows,...(M.crypto&&M.crypto.rows||[])]}; }catch(e2){}
   }
   M.loading.crypto=false; renderMarket(); liveConnect();
+  if(rlOk&&rl.global&&Date.now()-rl.at<60*60e3){ M.global=rl.global; ls.set("sts.mk.global",M.global); renderMarket(); return; }
   try{ const g=await getJSON("https://api.coingecko.com/api/v3/global"); const fg=await getJSON("https://api.alternative.me/fng/?limit=1").catch(()=>null);
     M.global={mcap:g.data.total_market_cap.usd,mch:g.data.market_cap_change_percentage_24h_usd,btc:g.data.market_cap_percentage.btc,fng:fg&&fg.data&&fg.data[0]?{v:Number(fg.data[0].value),l:fg.data[0].value_classification}:null}; ls.set("sts.mk.global",M.global); renderMarket(); }catch(e){}
 }
@@ -2186,7 +2199,7 @@ function renderMarket(){
     <div class="mst"><div class="k">Tâm lý</div><div class="v">${g&&g.fng?esc(g.fng.v):"—"}</div>${g&&g.fng?`<div class="s mut">${esc({"Extreme Fear":"Rất sợ hãi","Fear":"Sợ hãi","Neutral":"Trung lập","Greed":"Tham lam","Extreme Greed":"Rất tham lam"}[g.fng.l]||g.fng.l)}</div>`:""}</div>`;
   const data=M[M.seg]; const el=$("mkRows");
   $("mkHead").innerHTML=M.seg==="crypto"?'<span>#</span><span>Vốn hóa thị trường</span><span class="r">Giá</span><span class="r">24 giờ %</span>':'<span>#</span><span>Mã</span><span class="r">Giá</span><span class="r">Phiên gần nhất</span>';
-  const segSrc=M.seg==="crypto"?"CoinGecko":(data&&data.src)||(M.seg==="us"?"Yahoo Finance":"DNSE");
+  const segSrc=M.seg==="crypto"?(data&&data.src)||"CoinGecko":(data&&data.src)||(M.seg==="us"?"Yahoo Finance":"DNSE");
   $("mkFoot").textContent=(data&&data.at?`Cập nhật ${new Date(data.at).toLocaleTimeString("vi-VN",{hour:"2-digit",minute:"2-digit"})} · Nguồn: ${segSrc}`:"")+(M.seg!=="crypto"?" · "+fxText():"");
   if(!data){ el.innerHTML=`<div class="empty">${M.loading[M.seg]?"Đang tải…":navigator.onLine?"Không tải được dữ liệu, kéo xuống hoặc bấm ⟳ để thử lại.":"Cần có mạng để xem thị trường."}</div>`; return; }
   const q=M.q.trim().toUpperCase(); const heldSet=new Set(Object.values(S.txs).map(t=>String(t.symbol).toUpperCase()));
@@ -2234,7 +2247,7 @@ function liveConnect(){
   ws.onopen=()=>{ LIVE.ok=true; liveBadge(); };
   ws.onmessage=ev=>{ let m; try{ m=JSON.parse(ev.data).data; }catch(e){ return; } if(!m||!m.s) return;
     const sym=m.s.replace(/USDT$/,""), c=Number(m.c), o=Number(m.o); if(!(c>0)||bnBad(sym)) return;
-    { const cr=cgRow(sym); if(cr&&cr.cg>0&&off(c,cr.cg)){ markBnBad(sym); return; } } const ch=o?Math.round((c-o)/o*1e4)/100:0;
+    { const cr=cgRow(sym); if(cr&&cr.cg>0&&off(c,cr.cg)){ if(Date.now()-M.crypto.at<6*36e5) markBnBad(sym); return; } } const ch=o?Math.round((c-o)/o*1e4)/100:0;
     const p=S.prices.symbols[sym]; if(p||Object.values(S.txs).some(t=>t.assetType==="crypto"&&String(t.symbol).toUpperCase()===sym)) S.prices.symbols[sym]={...(p||{}),price:c,ccy:"USD",change24h:ch,updatedAt:new Date().toISOString(),src:"Binance"};
     if(M.crypto){ const r=M.crypto.rows.find(x=>x.sym===sym); if(r){ r.price=c; r.ch=ch; } }
     if(apLive&&apLive.type==="crypto"&&apLive.sym===sym) apLive.tick(c,ch);
