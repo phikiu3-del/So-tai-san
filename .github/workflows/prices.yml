@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [scripts/prices.mjs, .github/workflows/prices.yml]
+    paths: [scripts/prices.mjs, scripts/coins.mjs, .github/workflows/prices.yml]
 permissions:
   contents: write
 concurrency:
@@ -28,11 +28,12 @@ jobs:
         env:
           OUT: out
           FIRST_HIST: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
-          LOOP_MIN: ${{ github.event_name == 'push' && '1' || '340' }}
+          LOOP_MIN: '340'
         run: |
           start=$(date +%s); i=0
           while :; do
             i=$((i+1)); t0=$(date +%s)
+            node scripts/coins.mjs || echo "coins $i failed"
             HIST=$([ $i = 1 ] && echo "$FIRST_HIST" || echo 0) node scripts/prices.mjs && (
               cd out
               [ -d .git ] || git init -q -b data
